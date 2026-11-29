@@ -136,24 +136,26 @@ assert not any(name.startswith('test_') for name in sys.modules)
 
     def test_host_package_network_bounds_and_failure_logs(self):
         """Bound stalled updates, retain setup diagnostics, and stop after package-manager failures."""
-        cases = (('Linux', False, '', False, False), ('Linux', False, 'update', False, False),
-                 ('Linux', False, 'install', False, False), ('Linux', False, '', True, False),
-                 ('Linux', True, '', False, False), ('Darwin', False, '', False, False),
-                 ('Linux', False, '', False, True))
-        for system, ready, failure, timeout, ci in cases:
+        cases = (('Linux', False, '', '', ''), ('Linux', False, 'update', '', ''),
+                 ('Linux', False, 'install', '', ''), ('Linux', False, '', 'all', ''),
+                 ('Linux', True, '', '', ''), ('Darwin', False, '', '', ''),
+                 ('Linux', False, '', '', 'x86_64'), ('Linux', False, '', 'kernel', 'aarch64'),
+                 ('Linux', False, 'update', '', 'x86_64'))
+        for system, ready, failure, timeout, machine in cases:
             # Fake privileged/network commands and execute the real Make recipe for each host.
             with self.subTest(system=system, ready=ready, failure=failure, timeout=timeout,
-                              ci=ci), tempfile.TemporaryDirectory() as temporary:
+                              machine=machine), tempfile.TemporaryDirectory() as temporary:
                 folder = Path(temporary)
                 shutil.copyfile(ROOT/'Makefile', folder/'Makefile')
                 (folder/'tools').mkdir()
                 for helper in ('ci_ubuntu_apt.py', 'download_retry.py', 'toolchain_archives.py'):
                     shutil.copyfile(ROOT/'tools'/helper, folder/'tools'/helper)
                 (folder/'sitecustomize.py').write_text(
-                    'from pathlib import Path\nimport platform, time\n'
+                    'from pathlib import Path\nimport os, platform, time\n'
                     'time.sleep = lambda delay: None\n'
                     'platform.freedesktop_os_release = lambda: {"ID": "ubuntu", '
                     '"VERSION_CODENAME": "resolute"}\n'
+                    'platform.machine = lambda: os.environ["FIXTURE_MACHINE"]\n'
                     'original_is_file = Path.is_file\n'
                     'Path.is_file = lambda self: str(self) == '
                     '"/usr/share/keyrings/ubuntu-archive-keyring.gpg" or original_is_file(self)\n')
@@ -173,15 +175,13 @@ if name == 'dpkg-query':
         print('install ok installed')
         sys.exit(0)
     sys.exit(1)
-if name == 'getent':
-    # Exercise a healthy archive primary and a security primary that fails to resolve.
-    sys.exit(1 if args[-1] == 'security.ubuntu.com' else 0)
 with Path('calls').open('a') as output:
     output.write(json.dumps([name, *args])+'\n')
 if name == 'sudo':
     os.execvp(args[0], args)
 if name == 'timeout':
-    if os.environ['FIXTURE_TIMEOUT'] == '1':
+    timeout = os.environ['FIXTURE_TIMEOUT']
+    if timeout == 'all' or (timeout == 'kernel' and any(a.endswith('/ubuntu-ci-kernel.list') for a in args)):
         print('deliberate update deadline', file=sys.stderr)
         sys.exit(124)
     os.execvp(args[2], args[2:])
@@ -200,61 +200,71 @@ if os.environ['FIXTURE_FAILURE'] == stage:
     print('deliberate '+stage+' failure', file=sys.stderr)
     sys.exit(7)
 """
-                for name in ('uname', 'dpkg-query', 'getent', 'sudo', 'timeout', 'apt-get'):
+                for name in ('uname', 'dpkg-query', 'sudo', 'timeout', 'apt-get'):
                     # PATH resolves to these fixtures before any host executable, including sudo.
                     command = binary/name
                     command.write_text(stub)
                     command.chmod(0o755)
                 environment = dict(os.environ, PATH=str(binary)+os.pathsep+os.environ['PATH'],
-                    PYTHONPATH=str(folder), GITHUB_ACTIONS='true' if ci else 'false',
+                    PYTHONPATH=str(folder), GITHUB_ACTIONS='true' if machine else 'false',
                     FIXTURE_SYSTEM=system, FIXTURE_READY=str(int(ready)),
-                    FIXTURE_FAILURE=failure, FIXTURE_TIMEOUT=str(int(timeout)))
+                    FIXTURE_FAILURE=failure, FIXTURE_TIMEOUT=timeout, FIXTURE_MACHINE=machine)
                 result = subprocess.run(['make', 'host-tools', 'PYTHON='+sys.executable,
-                                         'PVM_ASSET_TOOLS='+str(int(ci))], cwd=folder,
+                                         'PVM_ASSET_TOOLS='+str(int(bool(machine)))], cwd=folder,
                     env=environment, capture_output=True, text=True, timeout=10)
                 if system != 'Linux' or ready:
                     # Provisioned hosts and non-APT hosts never enter privileged setup.
                     self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
                     self.assertFalse((folder/'calls').exists())
                     continue
-                self.assertEqual(result.returncode == 0, not failure and not timeout, result.stdout+result.stderr)
+                self.assertEqual(result.returncode == 0, not failure and timeout != 'all', result.stdout+result.stderr)
                 calls = [json.loads(line) for line in (folder/'calls').read_text().splitlines()]
                 bounded = next(row for row in calls if row[0] == 'sudo')
-                self.assertEqual(bounded[:5], ['sudo', 'timeout', '--kill-after=10s', '300s', 'apt-get'])
+                self.assertEqual(bounded[:5], ['sudo', 'timeout', '--kill-after=10s',
+                                              '180s' if machine else '300s', 'apt-get'])
                 self.assertIn('APT::Update::Error-Mode=any', bounded)
                 for row in (row for row in calls if row[0] == 'apt-get'):
-                    # Both network stages retain bounded acquisition retries and lock waits.
-                    for option in ('Acquire::Retries=3', 'Acquire::http::Timeout=30',
-                                   'Acquire::https::Timeout=30', 'DPkg::Lock::Timeout=60'):
+                    # A failed CI candidate gives the next complete mirror its own acquisition budget.
+                    retries, seconds = (0, 15) if machine and row[-1] == 'update' else (3, 30)
+                    for option in (f'Acquire::Retries={retries}', f'Acquire::http::Timeout={seconds}',
+                                   f'Acquire::https::Timeout={seconds}', 'DPkg::Lock::Timeout=60'):
                         self.assertIn(option, row)
-                if ci:
-                    # Both APT stages use the same signed sources and install the requested tool.
+                if machine:
+                    # Each candidate contains only its own signed sources. Install uses the successful candidate.
                     evidence = json.loads((folder/'apt-sources.json').read_text())
                     source = Path(evidence['path'])
                     self.assertEqual(source.parent.parent, Path('/tmp').resolve())
                     self.assertEqual(evidence['directory_mode'], 0o755)
                     self.assertFalse(source.parent.exists())
                     self.assertEqual(set(mode for mode, _ in evidence['files'].values()), {0o644})
-                    apt_calls = [row for row in calls if row[0] == 'apt-get']
-                    self.assertEqual(len(apt_calls), 2)
-                    for row in apt_calls:
-                        self.assertIn('Dir::Etc::sourcelist='+str(source), row)
-                        self.assertIn('Dir::Etc::sourceparts=-', row)
-                    self.assertIn('zstd', apt_calls[1])
-                    lines = evidence['files']['ubuntu-ci.list'][1].splitlines()
-                    self.assertEqual([line.split()[3] for line in lines],
-                                     ['resolute', 'resolute-updates', 'resolute-backports',
-                                      'resolute-security'])
-                    for line in lines:
-                        self.assertIn('signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg', line)
-                    self.assertEqual(evidence['files']['ubuntu-ci-archive.mirrors'][1].splitlines(),
-                                     ['https://archive.ubuntu.com/ubuntu/\tpriority:1',
-                                      'https://mirrors.edge.kernel.org/ubuntu/'])
-                    self.assertEqual(evidence['files']['ubuntu-ci-security.mirrors'][1].splitlines(),
-                                     ['https://mirrors.edge.kernel.org/ubuntu/'])
-                    self.assertIn('security.ubuntu.com did not resolve', result.stderr)
+                    kernel = 'ubuntu-ci-kernel.list'
+                    official = 'ubuntu-ci-official.list'
+                    prefix = 'Dir::Etc::sourcelist='
+                    updates = [row for row in calls if row[0] == 'sudo' and row[-1] == 'update']
+                    self.assertEqual([Path(next(arg[len(prefix):] for arg in row if arg.startswith(prefix))).name
+                                      for row in updates], [kernel, official] if timeout or failure else [kernel])
+                    for name, (_, content) in evidence['files'].items():
+                        lines = [line.split() for line in content.splitlines()]
+                        self.assertEqual([line[3] for line in lines],
+                                         ['resolute', 'resolute-updates', 'resolute-backports', 'resolute-security'])
+                        self.assertTrue(all(line[1] == '[signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg]'
+                                            for line in lines))
+                        if name == kernel:
+                            uris = ['https://mirrors.edge.kernel.org/ubuntu/']*4
+                        elif machine == 'aarch64':
+                            uris = ['https://ports.ubuntu.com/ubuntu-ports/']*4
+                        else:
+                            uris = ['https://archive.ubuntu.com/ubuntu/']*3+['https://security.ubuntu.com/ubuntu/']
+                        self.assertEqual([line[2] for line in lines], uris)
+                    if not failure:
+                        install = next(row for row in calls if row[0] == 'apt-get' and 'install' in row)
+                        self.assertIn(prefix+str(source), install)
+                        self.assertIn('Dir::Etc::sourceparts=-', install)
+                        self.assertIn('zstd', install)
                 update = (folder/'build/ci/host-tools-update.log').read_text()
-                if timeout or failure == 'update':
+                if timeout:
+                    self.assertIn('deliberate update deadline', update)
+                if timeout == 'all' or failure == 'update':
                     # A timed-out or failed update cannot be hidden by tee or proceed to installation.
                     self.assertIn('deliberate', update)
                     self.assertFalse(any(row[0] == 'apt-get' and 'install' in row for row in calls))

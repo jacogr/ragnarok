@@ -1,67 +1,53 @@
 # Copyright (c) 2026 Ragnarök contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Write signed archive mirror lists for Ubuntu 26.04 GitHub Actions package setup."""
+"""Write a signed source list for each whole-mirror APT attempt on Ubuntu 26.04 CI."""
 
 from pathlib import Path
 import platform
-import subprocess
 import sys
-from urllib.parse import urlsplit
 
 
 KEYRING = Path('/usr/share/keyrings/ubuntu-archive-keyring.gpg')
-FALLBACK = 'https://mirrors.edge.kernel.org/ubuntu/'
+KERNEL_MIRROR = 'https://mirrors.edge.kernel.org/ubuntu/'
+ARCHIVE = 'https://archive.ubuntu.com/ubuntu/'
+SECURITY = 'https://security.ubuntu.com/ubuntu/'
+PORTS = 'https://ports.ubuntu.com/ubuntu-ports/'
 
 
-def primary_resolves(host):
-    """Bound the runner's DNS lookup before APT can repeat it per archive object."""
-    try:
-        return subprocess.run(['getent', 'ahosts', host], timeout=5,
-                              stdout=subprocess.DEVNULL, check=False).returncode == 0
-    except subprocess.TimeoutExpired:
-        return False
-
-
-def write_sources(directory, release=None, keyring=KEYRING):
-    """Write signed lists for both APT commands in a Make-owned temporary directory."""
+def write_sources(directory, release=None, machine=None, keyring=KEYRING):
+    """Return candidate lists in attempt order, with the same suites and Ubuntu signing key."""
     release = platform.freedesktop_os_release() if release is None else release
+    machine = platform.machine() if machine is None else machine
     if release.get('ID') != 'ubuntu' or release.get('VERSION_CODENAME') != 'resolute':
-        return None
+        return ()  # Other releases keep the runner's sources.
+    if machine in ('aarch64', 'arm64'):
+        official = (PORTS, PORTS)  # Ubuntu publishes ARM packages from its ports archive.
+    elif machine in ('x86_64', 'amd64'):
+        official = (ARCHIVE, SECURITY)  # Native amd64 retains its official security endpoint.
+    else:
+        return ()  # Only the two supported CI populations have explicit source candidates.
     if not keyring.is_file():
         raise ValueError('The Ubuntu archive signing keyring is missing')
 
     directory = directory.resolve()
     directory.chmod(0o755)  # APT's sandbox user needs to traverse the temporary directory.
-    mirrors = {
-        'ubuntu-ci-archive.mirrors': ('https://archive.ubuntu.com/ubuntu/',
-                                      ('resolute', 'resolute-updates', 'resolute-backports')),
-        'ubuntu-ci-security.mirrors': ('https://security.ubuntu.com/ubuntu/', ('resolute-security',)),
-    }
-    lines = []
-    for name, (primary, suites) in mirrors.items():
-        # Keep the original Ubuntu signing key and pockets across both mirrors.
-        destination = directory / name
-        host = urlsplit(primary).hostname
-        if primary_resolves(host):
-            contents = f'{primary}\tpriority:1\n{FALLBACK}\n'
-        else:
-            print(f'Ubuntu APT primary {host} did not resolve. Using {FALLBACK}', file=sys.stderr)
-            contents = f'{FALLBACK}\n'
-        destination.write_text(contents)
-        destination.chmod(0o644)
-        for suite in suites:
-            lines.append(f'deb [signed-by={keyring}] mirror+{destination.as_uri()} '
-                         f'{suite} main restricted universe multiverse\n')
-    # Publish the source only after its two mirror lists are available.
-    target = directory / 'ubuntu-ci.list'
-    target.write_text(''.join(lines))
-    target.chmod(0o644)
-    return target
+    sources = []
+    for name, (archive, security) in (('kernel', (KERNEL_MIRROR, KERNEL_MIRROR)),
+                                      ('official', official)):
+        # Keep all indexes and packages on one configuration for each bounded attempt.
+        target = directory / f'ubuntu-ci-{name}.list'
+        suites = [(archive, 'resolute'), (archive, 'resolute-updates'),
+                  (archive, 'resolute-backports'), (security, 'resolute-security')]
+        target.write_text(''.join(f'deb [signed-by={keyring}] {uri} {suite} '
+                                  'main restricted universe multiverse\n'
+                                  for uri, suite in suites))
+        target.chmod(0o644)
+        sources.append(target)
+    return tuple(sources)
 
 
 if __name__ == '__main__':
-    # Make passes this source path to both APT calls when CI uses the supported runner.
-    source = write_sources(Path(sys.argv[1]))
-    if source is not None:
+    # Standard output carries only the ordered source paths for Make.
+    for source in write_sources(Path(sys.argv[1])):
         print(source)
