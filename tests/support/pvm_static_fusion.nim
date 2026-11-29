@@ -369,6 +369,89 @@ when NativeReadCycleEnabled:
         malformed[0].targets[0] = 20
         assert not lowerNativeFusion(malformed).ready, "dynamic source cannot carry a static target grant"
 
+  proc checkFusionStorePageReuse() =
+    ## Distinct live bases may reuse a full page, while clipped and shadowed extents
+    ## preserve the original first refused store. A fresh call must replace all page authority.
+    const base = 65536'u64
+    const firstValue = 0x8877665544332211'u64
+    const secondValue = 0x123456789abcdef0'u64
+    for opcode in [120'u8, 121, 122, 123]:
+      let loaded = decodeProgram([0'u8, 0, 7, opcode, 0x21, 0, opcode, 0x34, 0, 0, 0x49],
+          CodeAddress(0), ProgramByteLimit(20), JumpCountLimit(0))
+      assert loaded.error == ProgramError.None
+      let first = instruction(loaded.value, CodeAddress(0))
+      let second = instruction(loaded.value, CodeAddress(3))
+      assert first.error == ProgramError.None and second.error == ProgramError.None
+      let width = 1 shl (int(opcode)-120)
+      var blocks = [
+        NativeFusionBlock(header: 10, terminal: 12, span: 2, price: 3, guards: 1,
+          targets: [30'u32, NativeEntryFailure], branch: NativeOperation(opcode: 40)),
+        NativeFusionBlock(header: 30, terminal: 32, first: 2, span: 2, price: 5, guards: 1,
+          targets: [100'u32, NativeEntryFailure], branch: NativeOperation(opcode: 40))]
+      blocks[0].operations[0] = NativeOperation(opcode: opcode,
+          slots: instructionRegisters(first), immediate: 0)
+      blocks[1].operations[0] = NativeOperation(opcode: opcode,
+          slots: instructionRegisters(second), immediate: 0)
+      let image = lowerNativeFusion(blocks)
+      assert image.ready and nativeFusionDispatchEntry(image, 0)
+      for shape in 0..6:
+        # Shape 2 crosses into an unproved page. Shape 3 ends before the second byte range.
+        # Shape 4 changes descriptor priority inside a page; shape 6 lacks dirty authority.
+        let secondAt = case shape
+          of 1: 4096-width
+          of 2: 4095
+          of 3: 64
+          of 4: 200
+          of 5: 4096+32
+          else: 96
+        var memories = default(array[2, array[8192, byte]])
+        var shadows = default(array[2, array[4096, byte]])
+        for epoch in 0..1:
+          # Both executions use the same guest page numbers and different borrowed byte owners.
+          var expected = default(array[8192, byte])
+          var expectedShadow = default(array[4096, byte])
+          var dirty = [(1'u64 shl 16) or (if shape == 2: 0'u64 else: 1'u64 shl 17)]
+          if shape == 6 and epoch == 1: dirty[0] = 0
+          var registers = default(RegisterFile)
+          registers[1] = RegisterValue(firstValue)
+          registers[2] = RegisterValue(base+16)
+          registers[3] = RegisterValue(base+uint64(secondAt))
+          registers[4] = RegisterValue(secondValue)
+          let original = registers
+          var context = NativeFusionContext(gas: 100, remaining: 100)
+          let extent = if shape == 3: 48'u64 else: uint64(memories[epoch].len)
+          context.memory.writable[0] = NativeCycleWritable(first: 0xffff0000'u64, length: 0)
+          context.memory.writable[1] = NativeCycleWritable(first: base, length: extent,
+              data: addr memories[epoch][0])
+          if shape == 4:
+            # A partial stack descriptor shadows a valid RW address inside the same guest page.
+            context.memory.writable[0] = NativeCycleWritable(first: base+128, length: 512,
+                data: addr shadows[epoch][0])
+          context.memory.dirty = addr dirty[0]
+          context.memory.dirtyWords = 1
+          let stoppedFirst = shape == 6 and epoch == 1
+          let stoppedSecond = shape == 3 or (shape == 2 and width > 1)
+          if not stoppedFirst:
+            for index in 0..<width: expected[16+index] = byte((firstValue shr (8*index)) and 255)
+            if not stoppedSecond:
+              for index in 0..<width:
+                let value = byte((secondValue shr (8*index)) and 255)
+                if shape == 4: expectedShadow[secondAt-128+index] = value
+                else: expected[secondAt+index] = value
+          let next = enterNativeFusion(image, 0, registers, context)
+          let receipt = nativeFusionExit(blocks, 10, next, 100, 100, context)
+          let expectedNext = if stoppedFirst: 11'u32 elif stoppedSecond: 31'u32 else: 100'u32
+          assert receipt.valid and next == expectedNext, "page cache source continuation"
+          assert registers == original, "stores preserve guest lanes"
+          assert memories[epoch] == expected and shadows[epoch] == expectedShadow,
+              "page cache preserves complete bytes and descriptor priority"
+          assert context.gas == (if stoppedFirst: 97'u64 else: 92'u64)
+          assert context.remaining == (if stoppedFirst: 98'u64 else: 96'u64)
+          assert receipt.paidHeader == (if stoppedFirst: 11'u32 elif stoppedSecond: 31'u32 else: 0'u32)
+          if epoch == 1:
+            # A stale pointer must never send the second invocation's write to the first owner.
+            assert memories[0][16] == byte(firstValue and 255)
+
   proc checkDenseFusionGuards() =
     ## Dense guarded bodies must fit without duplicating restoration for every paid site.
     ## Alternating source bases keep every guard independent even when their live values agree.
@@ -1229,6 +1312,7 @@ proc runStaticFusion*() =
     checkFusionGraphTokens()
     checkFusionIndirectTargets()
     checkDenseFusionGuards()
+    checkFusionStorePageReuse()
     checkShortFusionEntries()
     checkFusionHostTraining(1, false)
     checkFusionHostTraining(1, true)
