@@ -10,6 +10,9 @@
 ## within the existing 4 KiB code ceiling without changing their source or reservation limits.
 ## Optional bounded same-kind memory groups retain one proved true-view pointer in X17 across
 ## scalar work. A failed whole-window proof resumes paid at the first original memory operation.
+## D24/D25 hold a complete dirty page and its pointer between ordinary guarded stores.
+## Every external native entry clears the tag. A fill proves the entire selected page
+## under page-aligned stack priority, so cross-page and clipped stores retain their original guards.
 ## Standalone source audits import an empty fragment.
 
 when declared(ArmBlock):
@@ -162,6 +165,94 @@ when declared(ArmBlock):
       (uint32(op.slots.aIndex)+4))
     true
 
+  proc armFusionCachedStore(words: var ArmWords, fixes: var seq[ArmMemoryCycleFixup],
+      operation: NativeOperation, refusal: int): bool =
+    ## Reuse one complete dirty page in caller-saved D24/D25 through this native call.
+    ## A miss executes the original store guards. A page enters the cache only after a
+    ## successful store and an independent full-page extent and descriptor-priority proof.
+    let width = nativeMixedLoopStoreWidth(operation.opcode)
+    let displacement = uint32(operation.immediate and 0xffffffff'u64)
+    if operation.opcode >= 120:
+      let base = uint32(operation.slots.bIndex)+4
+      if not armSmallIndirectAddress(words, base, displacement, false):
+        armCompactImmediate(words, 2, uint64(displacement))
+        words.add(0x0b020003'u32 or (base shl 5))
+    else:
+      armCompactImmediate(words, 3, uint64(displacement))
+    words.add(0xd34cfc60'u32) # LSR X0,X3,#12.
+    words.add(0x9e660301'u32) # FMOV X1,D24 restores the proved page tag.
+    cycleCompare(words, 0, 1)
+    let miss = words.len
+    words.add(0)
+    words.add(0x92402c60'u32) # AND X0,X3,#4095.
+    var split = -1
+    if width > 1:
+      cycleCompareImmediate(words, 0, 4096-width)
+      split = words.len
+      words.add(0)
+    words.add(0x9e660331'u32) # FMOV X17,D25 restores the page pointer.
+    cycleAddRegister(words, 17, 17, 0)
+    let encoding = case width
+      of 1: 0x39000000'u32
+      of 2: 0x79000000'u32
+      of 4: 0xb9000000'u32
+      else: 0xf9000000'u32
+    words.add(encoding or (17'u32 shl 5) or (uint32(operation.slots.aIndex)+4))
+    let hit = words.len
+    words.add(0)
+    if not armWindowCondition(words, miss, words.len, 1): return false
+    if split >= 0 and not armWindowCondition(words, split, words.len, 8): return false
+    armPaidLoopStore(words, fixes, operation, refusal)
+    if words.failure != ArmEmissionError.None: return false
+    if width > 1:
+      # The original helper leaves X3 at the last byte and X17 at the first byte.
+      cycleAddImmediate(words, 3, 3, width-1, true)
+    words.add(0x92744c61'u32) # AND X1,X3,#0xfffff000.
+    armCompactImmediate(words, 0, 0xfffff000'u64)
+    cycleCompare(words, 1, 0)
+    var skip = default(array[4, int])
+    skip[0] = words.len
+    words.add(0) # The top guest page retains the ordinary excluded-last-byte policy.
+    cycleLoad(words, 0, 20, uint32(NativeCycleWritableOffset))
+    words.add(0xf2402c1f'u32) # TST X0,#4095 proves selection cannot change inside the page.
+    skip[1] = words.len
+    words.add(0)
+    cycleAddImmediate(words, 2, 20, uint32(NativeCycleWritableOffset))
+    cycleAddImmediate(words, 0, 2, 24)
+    cycleLoad(words, 3, 2, 0)
+    cycleCompare(words, 1, 3)
+    words.add(0x9a802042'u32) # CSEL X2,X2,X0,HS selects the same page-aligned descriptor.
+    cycleLoad(words, 0, 2, 8)
+    words.add(0xf1400400'u32) # SUBS X0,X0,#4096.
+    skip[2] = words.len
+    words.add(0)
+    cycleLoad(words, 3, 2, 0)
+    cycleAddRegister(words, 3, 1, 3, true)
+    cycleCompare(words, 3, 0)
+    skip[3] = words.len
+    words.add(0)
+    # Reconstruct the current store's source address after scratch borrowed X3.
+    if operation.opcode >= 120:
+      let base = uint32(operation.slots.bIndex)+4
+      if not armSmallIndirectAddress(words, base, displacement, false):
+        armCompactImmediate(words, 2, uint64(displacement))
+        words.add(0x0b020003'u32 or (base shl 5))
+    else:
+      armCompactImmediate(words, 3, uint64(displacement))
+    words.add(0x92402c60'u32) # AND X0,X3,#4095.
+    cycleAddRegister(words, 17, 17, 0, true)
+    words.add(0x9e670239'u32) # FMOV D25,X17.
+    words.add(0xd34cfc21'u32) # LSR X1,X1,#12.
+    words.add(0x9e670038'u32) # FMOV D24,X1 publishes the full-page proof.
+    for index in 0..<skip.len:
+      let condition = case index
+        of 0: 0'u32
+        of 1: 1'u32
+        of 2: 3'u32
+        else: 8'u32
+      if not armWindowCondition(words, skip[index], words.len, condition): return false
+    armFusionBranchWord(words, hit, words.len-hit)
+
   proc patchFusionEdge*(code: var ArmFusionEncoding, edge, deltaBytes: int): bool =
     ## Leave the local checked return intact if a linked target is unavailable.
     if edge notin 0..1 or deltaBytes mod 4 != 0: return false
@@ -262,7 +353,7 @@ when declared(ArmBlock):
   proc encodeArmFusion*(item: NativeFusionBlock, token: int, useIndirect: bool): ArmFusionEncoding =
     ## Reserve checked capacities before reusing the existing mixed memory and scalar emitters.
     const capacity = NativeImageByteLimit div 4
-    const operationWords = 64
+    const operationWords = 128
     const windowWords = 128 # Includes both dirty-page guards and the first scalar transfer.
     const returnWords = 4 # Two continuation words, one paid-marker word and one branch.
     const epilogueWords = 25 # Includes the optional pre-write D17 address store.
@@ -303,6 +394,7 @@ when declared(ArmBlock):
     for slot in 0..12:
       cycleLoad(words, uint32(slot+4), 19, uint32(slot*8))
     if useIndirect: words.add(0x9e6703f1'u32) # FMOV D17,XZR initializes private exit metadata.
+    words.add(0x4f07e7f8'u32) # MOVI V24.16B,#255 invalidates the private page tag.
     let inner = words.len
     cycleCompareImmediate(words, 23, 0)
     cycleEdge(words, fixes, unpaid, 0)
@@ -332,7 +424,7 @@ when declared(ArmBlock):
       if words.len > capacity-operationWords: return
       let width = nativeMixedLoopStoreWidth(op.opcode)
       if width != 0:
-        armPaidLoopStore(words, fixes, op, index+1)
+        if not armFusionCachedStore(words, fixes, op, index+1): return
       else:
         scratch.body.words.shrink(0)
         scratch.body.reads = 0

@@ -7,6 +7,8 @@
 ## the horizon/gas/quota guards. Certified scalar SCCs count up to 4096 visits without logging;
 ## side edges return immediately and cannot mix counted and logged continuations.
 ## All paid/unpaid returns share one commit/restore epilogue.
+## Caller-saved XMM10/XMM11 hold a proved complete dirty page only through this native call.
+## Its tag is cleared at external entry. Cross-page and clipped extents retain ordinary guards.
 ## Optional bounded same-kind memory groups share one true-view/dirty proof at their first source
 ## site. XMM9 retains the host pointer across scalar scratch use; it never survives a native call.
 
@@ -89,6 +91,63 @@ when declared(X86Block):
       # Every successful proof bypasses later descriptors and the common refusal.
       if not x86WindowPatch(code, accepted[region], code.bytes.len): return false
     true
+
+  proc x86FusionCachedStore(code: var X86Block, fixes: var seq[X86CycleFixup],
+      labels: var X86MixedLoopLabels, op: NativeOperation, width, refusal: byte,
+      nextLabel: var byte, access: X86FusionAccess): bool =
+    ## XMM10/XMM11 retain one complete dirty page only through this native call.
+    ## A miss executes the original byte store before optional full-page publication.
+    if op.opcode < 120:
+      put(code, [0xba'u8])
+    else:
+      readBodyBase(code, access, op.slots.bIndex)
+      put(code, [0x81'u8, 0xc2])
+    cycleWord(code, uint32(op.immediate and 0xffffffff'u64))
+    put(code, [0x89'u8, 0xd0, 0xc1, 0xe8, 12, 0x66, 0x4c, 0x0f, 0x7e, 0xd1, 0x39, 0xc8])
+    let miss = x86WindowBranch(code, 0x85) # JNE when the page tag differs.
+    put(code, [0x89'u8, 0xd0, 0x25])
+    cycleWord(code, 4095)
+    var split = -1
+    if width > 1:
+      put(code, [0x3d'u8])
+      cycleWord(code, 4096-uint32(width))
+      split = x86WindowBranch(code, 0x87)
+    put(code, [0x66'u8, 0x4d, 0x0f, 0x7e, 0xd8, 0x49, 0x01, 0xc0])
+    readAccess(code, access, op.slots.aIndex, false)
+    case width
+    of 1: put(code, [0x41'u8, 0x88, 0x00])
+    of 2: put(code, [0x66'u8, 0x41, 0x89, 0x00])
+    of 4: put(code, [0x41'u8, 0x89, 0x00])
+    else: put(code, [0x49'u8, 0x89, 0x00])
+    let hit = x86WindowBranch(code, 0)
+    if not x86WindowPatch(code, miss, code.bytes.len): return false
+    if split >= 0 and not x86WindowPatch(code, split, code.bytes.len): return false
+    mixedLoopStoreAccess(code, fixes, labels, op, width, refusal, nextLabel, access)
+    # RDX still names the guest byte and R8 the validated host byte after the ordinary store.
+    put(code, [0x89'u8, 0xd0, 0x25])
+    cycleWord(code, 0xfffff000'u32)
+    put(code, [0x3d'u8])
+    cycleWord(code, 0xfffff000'u32)
+    var skip = default(array[4, int])
+    skip[0] = x86WindowBranch(code, 0x84)
+    put(code, [0x49'u8, 0xf7, 0x42, byte(NativeCycleWritableOffset)])
+    cycleWord(code, 4095) # TEST qword [R10+stack.first],4095.
+    skip[1] = x86WindowBranch(code, 0x85)
+    put(code, [0x49'u8, 0x8d, 0x72, byte(NativeCycleWritableOffset),
+      0x49, 0x8d, 0x4a, byte(NativeCycleWritableOffset+24),
+      0x48, 0x3b, 0x16, 0x48, 0x0f, 0x42, 0xf1])
+    put(code, [0x48'u8, 0x8b, 0x0e, 0x48, 0x8b, 0x76, 8, 0x48, 0x81, 0xee])
+    cycleWord(code, 4096) # Complete page must fit in the original selected descriptor.
+    skip[2] = x86WindowBranch(code, 0x82)
+    put(code, [0x48'u8, 0x29, 0xc8, 0x48, 0x39, 0xf0])
+    skip[3] = x86WindowBranch(code, 0x87)
+    put(code, [0x89'u8, 0xd1, 0x81, 0xe1])
+    cycleWord(code, 4095)
+    put(code, [0x49'u8, 0x29, 0xc8, 0x89, 0xd0, 0xc1, 0xe8, 12,
+      0x66, 0x4c, 0x0f, 0x6e, 0xd0, 0x66, 0x4d, 0x0f, 0x6e, 0xd8])
+    for at in skip:
+      if not x86WindowPatch(code, at, code.bytes.len): return false
+    x86WindowPatch(code, hit, code.bytes.len)
 
   proc x86FusionWindowGuard(code: var X86Block, fixes: var seq[X86CycleFixup],
       window: NativeMemoryWindow, refusal: byte, access: X86FusionAccess): bool =
@@ -224,7 +283,7 @@ when declared(X86Block):
       access: X86FusionAccess, useIndirect: bool): X86FusionEncoding =
     ## Reserve bounded buffers before emitting the source body or any fixup.
     const
-      operationBytes = 240
+      operationBytes = 512
       operationFixes = 16
       windowBytes = 512 # Includes both dirty guards, three views and the first transfer.
       returnBytes = 21
@@ -256,6 +315,7 @@ when declared(X86Block):
     readCycleContextOp(code, [0x4d'u8, 0x8b, 0x9a], NativeFusionQuotaOffset) # MOV R11,[R10+quota].
     put(code, [0x66'u8, 0x0f, 0xef, 0xff]) # PXOR XMM7,XMM7 initializes the call-local count.
     if useIndirect: put(code, [0x66'u8, 0x45, 0x0f, 0xef, 0xc0]) # PXOR XMM8,XMM8 initializes private metadata.
+    put(code, [0x66'u8, 0x45, 0x0f, 0x76, 0xd2]) # PCMPEQD XMM10,XMM10 invalidates the page tag.
     let inner = code.bytes.len
     if compact:
       # Count-only receipts allow bounded repeated scalar work without widening the ordinary byte log.
@@ -296,7 +356,8 @@ when declared(X86Block):
       let encoding = nativeReadEncodingOpcode(op.opcode)
       let guard = firstGuard+byte(index)
       if width != 0:
-        mixedLoopStoreAccess(code, fixes, labels, op, byte(width), guard, nextLabel, access)
+        if not x86FusionCachedStore(code, fixes, labels, op, byte(width), guard, nextLabel,
+            access): return
       elif nativeReadOpcode(encoding):
         mixedLoopLoadAccess(code, fixes, labels, op, encoding, guard, nextLabel, access)
       else:
