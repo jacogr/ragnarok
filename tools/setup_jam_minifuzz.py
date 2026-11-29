@@ -65,13 +65,20 @@ def retain_source(data, destination, root):
     return destination
 
 
-def prepare(folder=BUILD):
-    """Return explicit subprocess-only import paths for hash-pinned sources and pure-Python wheels."""
+def prepare(folder=BUILD, *, schema='current'):
+    """Return isolated import paths for current replay or explicitly selected historical 0.8.0."""
     folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
     pins = json.loads(PINS.read_text())
+    sources = pins['sources']
+    if schema != 'current':
+        # Historical callers run the pristine script with the matching schema in a separate process.
+        historical = pins['historical_jam_types']
+        if schema != historical['version']:
+            raise ValueError(f'Unsupported minifuzz schema: {schema!r}')
+        sources = {**sources, 'jam-types-py': historical}
+    folder.mkdir(parents=True, exist_ok=True)
     paths = []
-    for name, entry in pins['sources'].items():
+    for name, entry in sources.items():
         archive = folder/(name+'-'+entry['commit']+'.zip')
         data = download(entry, archive)
         paths.append(retain_source(data, folder/entry['directory'], entry['directory']))
