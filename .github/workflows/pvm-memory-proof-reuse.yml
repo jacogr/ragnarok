@@ -1,0 +1,61 @@
+# Copyright (c) 2026 Ragnarök contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Measure the bounded native page cache with both Linux emitters.
+name: PVM native memory proof reuse
+"on":
+  push:
+    branches: [codex/ci-pvm-memory-proof-reuse]
+permissions:
+  contents: read
+jobs:
+  compare:
+    name: PVM page cache (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-26.04
+            suite: pvm_shared_async_x86
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+            suite: pvm_shared_async_arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Prepare the pinned compiler and instruction profiler
+        run: |
+          if ! command -v valgrind >/dev/null; then make host-tools PVM_PROFILE_TOOLS=1; fi
+          make compiler-tools
+          timeout 150s git submodule update --init --depth 1 -- vendor/polkavm
+      - name: Qualify the native memory proof and refusal controls
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          test -z "$(git diff --name-only HEAD^ -- src tests native)"
+          printf 'Candidate %s on %s/%s\n' "$(git rev-parse HEAD^)" "$(uname -s)" "$(uname -m)"
+          python3 tools/native_tests.py --suite "$SUITE"
+      - name: Compare Pinky, DOOM tick and Sieve and count cached accesses
+        run: |
+          PYTHONPATH=tools python3 experiments/pvm-memory-proof-reuse/compare.py
+          git diff --exit-code HEAD^ -- src tests native
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: memory-proof-reuse-${{ matrix.arch }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            build/memory-proof-reuse/*.json
+            build/memory-proof-reuse/*.log
+            build/memory-proof-reuse/profile-*.callgrind.13
+            build/tests/native/selected/*.log
+            build/ci/*.log
