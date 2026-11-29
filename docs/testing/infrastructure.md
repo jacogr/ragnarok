@@ -393,8 +393,12 @@ bounded to 60 seconds. Index updates additionally have a five-minute wall-clock 
 ten-second termination grace, and any failed index makes setup fail. Installation begins only
 after a successful update; package configuration retains its normal completion semantics.
 Both stages save stdout/stderr in `build/ci/host-tools-{update,install}.log`, covered by the existing
-CI artifact globs even when compiler setup never starts. Ubuntu 26.04 GitHub runners use
-a [command-local signed mirror list](../../tools/ci_ubuntu_apt.py) for this step. DOOM asset
+CI artifact globs even when compiler setup never starts. Ubuntu 26.04 GitHub runners try
+the MIT and kernel.org archives, followed by the architecture's official Ubuntu sources, using
+[separate signed source lists](../../tools/ci_ubuntu_apt.py). Each candidate gets a
+three-minute update deadline with 15-second transport timeouts and one retry for a failed
+download. The update fetches package indexes without translations or command lookup metadata.
+Each attempt is logged. Installation uses the first list whose update succeeds. DOOM asset
 jobs request the decompressor through the same target. Provisioned and non-APT hosts skip
 package setup. The workflow uses one shared 60-minute limit for every job.
 
