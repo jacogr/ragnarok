@@ -23,13 +23,14 @@ we do not replay these sessions through mismatched Python types or silently adva
 the separately pinned live-driver dependencies.
 
 Current-profile generated replays launch the pristine minifuzz script through
-`tests/jam_minifuzz_current.py`. The separately pinned `jam-types-py` schema still
-includes the historical C.2 assurance anchor. The launcher registers the authorized
+`tests/jam_minifuzz_current.py` with separately pinned `jam-types-py` 0.8.1.
+That release still includes the historical C.2 assurance anchor. The launcher registers the authorized
 parent-free assurance fields with the codec's public `update_type_registry_types`
 API. Tiny and Full records use the actual profile geometry. Dependency sources,
 pins and the upstream script retain their exact bytes; requests and replies are
 compared byte-for-byte with the independently calculated current-format plan.
-Historical published sessions retain their separately documented compatibility scope.
+GP 0.8.0 sessions retain their original schema in a separate import environment.
+See [minifuzz schema selection](jam-minifuzz.md#schema-releases).
 
 Standard make sources/setup/check-python provisioning initializes the new
 submodule through tools/setup_submodules.py. A shallow blob-filtered checkout

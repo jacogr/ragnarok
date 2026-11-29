@@ -78,7 +78,8 @@ compatible engine and matching complete profile. No campaign Fuzz matrix job is
 claimed by this interface increment.
 
 Current parent-free assurance replay uses the repository-owned schema launcher
-`tests/jam_minifuzz_current.py` and the pinned codec's public type registry. It
+`tests/jam_minifuzz_current.py` because pinned jam-types-py 0.8.1 still declares
+anchored assurances. The launcher uses the pinned codec's public type registry and
 declares C.2 bitfield, E2 validator index and Ed25519 signature fields. The pristine
 upstream minifuzz script still performs its normal decode and comparison work.
 The launcher verifies its source hash before execution. Codec regression checks

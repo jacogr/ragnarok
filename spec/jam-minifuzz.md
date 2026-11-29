@@ -8,7 +8,7 @@ fixtures remain unchanged by this tooling layer. The selected minifuzz script is
 byte-identical to the previous conformance pin. This is fixed-trace upstream
 tool interoperability, not a generated campaign or cross-client STF comparison.
 
-`jam-minifuzz-pins.json` binds upstream jam-types-py0.8 source, its codec and
+`jam-minifuzz-pins.json` binds the current and historical jam-types-py sources, their codec and
 pure-Python dependency wheels by exact revisions/archive hashes. Preparation runs
 no upstream installer, package build or global pip operation. Pristine bounded
 source trees and exact wheels enter only the subprocess PYTHONPATH; `python -S`
@@ -55,3 +55,26 @@ checks across rotations, skipped epochs and original-last continuation.
 
 Observed epoch-effect replay:43 additional sessions,461 signed imports and1137
 exact exchanges across three host profiles, each with its own mismatch control.
+
+## Schema releases
+
+Current replay uses jam-types-py v0.8.1 at
+`e16736768c0492eae282377b75bb4c8c01563519`. The pinned archive SHA-256 is
+`c21a5691b1aad99e6f26660ef7757738b7411532917f1715ca448d5ec80ba163`.
+The file delta is confined to `jam_types/types.py`. Validator activity counters
+become compact naturals and the preimage byte count widens to 64 bits.
+`ServiceInfo` gains supervisor identity, creation slot and protected balance.
+[Upstream release](https://github.com/jam-conformance/jam-types-py/releases/tag/v0.8.1)
+
+The release still declares the anchor in `AvailAssurance`. The current replay
+launcher keeps the parent-free registry definition and exact Tiny and Full byte
+checks. The whole-map socket replay still compares bytes independently of decoded
+objects and keeps the real mismatch control.
+
+For GP 0.8.0 sessions, `setup_jam_minifuzz.prepare(schema='0.8.0')` returns the
+pristine upstream script and an isolated environment containing the original
+schema at `f29e24d061e62e28f5b0ceadbfe6f31f7b1c9115`. Launch that script directly
+with `python -S` and the returned environment to retain anchored assurances,
+fixed-width activity counters and 89-byte service metadata. Each invocation
+selects exactly one schema. Current and historical records are qualified in
+separate subprocesses against independently encoded bytes.

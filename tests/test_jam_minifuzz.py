@@ -75,6 +75,57 @@ print(json.dumps(results))
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertEqual(json.loads(result.stdout), [['tiny', 67, 5], ['full', 109, 1022]])
 
+    def test_release_schema_isolation(self):
+        """Each isolated process round-trips its release's records without changing historical assurances."""
+        from setup_jam_minifuzz import prepare
+        from state_accounts_oracle import wire as metadata
+        from test_codec import reference_encode as natural
+        with self.assertRaises(ValueError):
+            prepare(schema='0.7.2')  # No fallback to a different release.
+        values = (1, 128, 0, 2**32+7, 3, 9)
+        current_activity = b''.join(map(natural, values))
+        historical_values = (*values[:3], 2**32-1, *values[4:])
+        historical_activity = b''.join(value.to_bytes(4, 'little') for value in historical_values)
+        current_service = metadata((bytes(range(32)), (900, 17, 2, 3, 4, 5), (6, 7, 8, 9, 42, 11)))
+        historical_service = current_service[:33] + current_service[41:49] + current_service[57:]
+        code = '''
+import json
+import sys
+import jam_types.fuzzer
+from jam_types import ScaleBytes, spec
+from scalecodec.base import RuntimeConfiguration
+
+spec.set_spec('tiny')
+codec = RuntimeConfiguration()
+def round_trip(name, hex_bytes):
+    wire = bytes.fromhex(hex_bytes)
+    decoded = codec.create_scale_object(name, data=ScaleBytes(wire)).decode()
+    assert bytes(codec.create_scale_object(name).encode(decoded).data) == wire
+    return decoded
+
+activity = round_trip('ValidatorActivityRecord', sys.argv[1])
+service = round_trip('ServiceInfo', sys.argv[2])
+assurance = round_trip('AvailAssurance', sys.argv[3])
+print(json.dumps([activity, service, sorted(assurance)]))
+'''
+        anchored = (b'A'*32 + b'\x01' + b'\x05\x00' + b'Z'*64).hex()
+        for schema, activity, service, expected in (
+                ('current', current_activity, current_service, values),
+                ('0.8.0', historical_activity, historical_service, historical_values)):
+            with self.subTest(schema=schema):
+                _, environment = prepare(schema=schema)
+                result = subprocess.run([sys.executable, '-S', '-c', code, activity.hex(), service.hex(), anchored],
+                                        env=environment, capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+                record, account, fields = json.loads(result.stdout)
+                self.assertEqual(tuple(record[key] for key in
+                                       ('blocks', 'tickets', 'pre_images', 'pre_images_size',
+                                        'guarantees', 'assurances')), expected)
+                supervisor = {k: v for k, v in account.items() if k.startswith('supervisor')}
+                self.assertEqual(supervisor, {'supervisor': 42, 'supervisor_creation_slot': 11,
+                                              'supervisor_balance': 17} if schema == 'current' else {})
+                self.assertEqual(fields, ['anchor', 'bitfield', 'signature', 'validator_index'])
+
     def archive(self, name='source/value.py'):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, 'w') as archive:
@@ -149,7 +200,7 @@ print(json.dumps(results))
     def test_pure_dependency_pins(self):
         """No floating upstream ref, source installer or platform-native wheel enters the isolated codec path."""
         pins = json.loads(PINS.read_text())
-        for entry in pins['sources'].values():
+        for entry in (*pins['sources'].values(), pins['historical_jam_types']):
             self.assertRegex(entry['commit'], r'^[0-9a-f]{40}$')
             self.assertIn(entry['commit'], entry['url'])
             self.assertRegex(entry['sha256'], r'^[0-9a-f]{64}$')
