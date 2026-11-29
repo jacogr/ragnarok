@@ -155,7 +155,7 @@ host-tools:
 	      ci_apt_sources="$$($(PYTHON) tools/ci_ubuntu_apt.py "$$ci_apt_directory")"; \
 	    fi; \
 	    if [ -n "$$ci_apt_sources" ]; then \
-	      ci_update_options='-o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o DPkg::Lock::Timeout=60'; \
+	      ci_update_options='-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Acquire::Languages=none -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false -o DPkg::Lock::Timeout=60'; \
 	      : > build/ci/host-tools-update.log; \
 	      while IFS= read -r ci_apt_source; do \
 	        apt_source_args=(-o "Dir::Etc::sourcelist=$$ci_apt_source" -o Dir::Etc::sourceparts=-); \

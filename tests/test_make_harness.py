@@ -139,7 +139,8 @@ assert not any(name.startswith('test_') for name in sys.modules)
         cases = (('Linux', False, '', '', ''), ('Linux', False, 'update', '', ''),
                  ('Linux', False, 'install', '', ''), ('Linux', False, '', 'all', ''),
                  ('Linux', True, '', '', ''), ('Darwin', False, '', '', ''),
-                 ('Linux', False, '', '', 'x86_64'), ('Linux', False, '', 'kernel', 'aarch64'),
+                 ('Linux', False, '', '', 'x86_64'), ('Linux', False, '', 'mit', 'x86_64'),
+                 ('Linux', False, '', 'mirrors', 'aarch64'),
                  ('Linux', False, 'update', '', 'x86_64'))
         for system, ready, failure, timeout, machine in cases:
             # Fake privileged/network commands and execute the real Make recipe for each host.
@@ -181,7 +182,9 @@ if name == 'sudo':
     os.execvp(args[0], args)
 if name == 'timeout':
     timeout = os.environ['FIXTURE_TIMEOUT']
-    if timeout == 'all' or (timeout == 'kernel' and any(a.endswith('/ubuntu-ci-kernel.list') for a in args)):
+    mit = any(a.endswith('/ubuntu-ci-mit.list') for a in args)
+    kernel = any(a.endswith('/ubuntu-ci-kernel.list') for a in args)
+    if timeout == 'all' or (timeout == 'mit' and mit) or (timeout == 'mirrors' and (mit or kernel)):
         print('deliberate update deadline', file=sys.stderr)
         sys.exit(124)
     os.execvp(args[2], args[2:])
@@ -225,10 +228,14 @@ if os.environ['FIXTURE_FAILURE'] == stage:
                 self.assertIn('APT::Update::Error-Mode=any', bounded)
                 for row in (row for row in calls if row[0] == 'apt-get'):
                     # A failed CI candidate gives the next complete mirror its own acquisition budget.
-                    retries, seconds = (0, 15) if machine and row[-1] == 'update' else (3, 30)
+                    ci_update = machine and row[-1] == 'update'
+                    retries, seconds = (1, 15) if ci_update else (3, 30)
                     for option in (f'Acquire::Retries={retries}', f'Acquire::http::Timeout={seconds}',
                                    f'Acquire::https::Timeout={seconds}', 'DPkg::Lock::Timeout=60'):
                         self.assertIn(option, row)
+                    if ci_update:
+                        self.assertIn('Acquire::Languages=none', row)
+                        self.assertIn('Acquire::IndexTargets::deb::CNF::DefaultEnabled=false', row)
                 if machine:
                     # Each candidate contains only its own signed sources. Install uses the successful candidate.
                     evidence = json.loads((folder/'apt-sources.json').read_text())
@@ -237,19 +244,27 @@ if os.environ['FIXTURE_FAILURE'] == stage:
                     self.assertEqual(evidence['directory_mode'], 0o755)
                     self.assertFalse(source.parent.exists())
                     self.assertEqual(set(mode for mode, _ in evidence['files'].values()), {0o644})
+                    mit = 'ubuntu-ci-mit.list'
                     kernel = 'ubuntu-ci-kernel.list'
                     official = 'ubuntu-ci-official.list'
                     prefix = 'Dir::Etc::sourcelist='
                     updates = [row for row in calls if row[0] == 'sudo' and row[-1] == 'update']
+                    expected_updates = [mit]
+                    if timeout or failure:
+                        expected_updates.append(kernel)
+                    if timeout == 'mirrors' or failure:
+                        expected_updates.append(official)
                     self.assertEqual([Path(next(arg[len(prefix):] for arg in row if arg.startswith(prefix))).name
-                                      for row in updates], [kernel, official] if timeout or failure else [kernel])
+                                      for row in updates], expected_updates)
                     for name, (_, content) in evidence['files'].items():
                         lines = [line.split() for line in content.splitlines()]
                         self.assertEqual([line[3] for line in lines],
                                          ['resolute', 'resolute-updates', 'resolute-backports', 'resolute-security'])
                         self.assertTrue(all(line[1] == '[signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg]'
                                             for line in lines))
-                        if name == kernel:
+                        if name == mit:
+                            uris = ['https://mirrors.mit.edu/ubuntu/']*4
+                        elif name == kernel:
                             uris = ['https://mirrors.edge.kernel.org/ubuntu/']*4
                         elif machine == 'aarch64':
                             uris = ['https://ports.ubuntu.com/ubuntu-ports/']*4

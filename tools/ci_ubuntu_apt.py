@@ -9,6 +9,7 @@ import sys
 
 
 KEYRING = Path('/usr/share/keyrings/ubuntu-archive-keyring.gpg')
+MIT_MIRROR = 'https://mirrors.mit.edu/ubuntu/'
 KERNEL_MIRROR = 'https://mirrors.edge.kernel.org/ubuntu/'
 ARCHIVE = 'https://archive.ubuntu.com/ubuntu/'
 SECURITY = 'https://security.ubuntu.com/ubuntu/'
@@ -33,7 +34,8 @@ def write_sources(directory, release=None, machine=None, keyring=KEYRING):
     directory = directory.resolve()
     directory.chmod(0o755)  # APT's sandbox user needs to traverse the temporary directory.
     sources = []
-    for name, (archive, security) in (('kernel', (KERNEL_MIRROR, KERNEL_MIRROR)),
+    for name, (archive, security) in (('mit', (MIT_MIRROR, MIT_MIRROR)),
+                                      ('kernel', (KERNEL_MIRROR, KERNEL_MIRROR)),
                                       ('official', official)):
         # Keep all indexes and packages on one configuration for each bounded attempt.
         target = directory / f'ubuntu-ci-{name}.list'
