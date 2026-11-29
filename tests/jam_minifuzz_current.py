@@ -4,7 +4,8 @@
 
 """Run pristine upstream minifuzz with the current GP assurance schema.
 
-The pinned codec's public registry supplies parent-free C.2 assurances. Raw protocol
+The pinned jam-types-py 0.8.1 still declares anchored assurances, so the codec's
+public registry supplies parent-free C.2 assurances for current replay. Raw protocol
 requests and responses remain the exact independently prepared current-format bytes.
 """
 import hashlib
