@@ -143,6 +143,7 @@ host-tools:
 	    mkdir -p build/ci; \
 	    apt_options='-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=60'; \
 	    apt_source_args=(); \
+	    ci_apt_sources=; \
 	    if [ "$(STORAGE_PRESSURE_HTTPS)" = 1 ]; then \
 	      $(PYTHON) tools/storage_pressure_apt.py; \
 	      if [ -f build/ci/storage-pressure-https.list ]; then \
@@ -151,12 +152,25 @@ host-tools:
 	    elif [ "$${GITHUB_ACTIONS:-}" = true ]; then \
 	      ci_apt_directory="$$(mktemp -d /tmp/ragnarok-ci-apt.XXXXXXXX)"; \
 	      trap 'rm -rf -- "$$ci_apt_directory"' EXIT; \
-	      ci_apt_source="$$($(PYTHON) tools/ci_ubuntu_apt.py "$$ci_apt_directory")"; \
-	      if [ -n "$$ci_apt_source" ]; then \
-	        apt_source_args=(-o "Dir::Etc::sourcelist=$$ci_apt_source" -o Dir::Etc::sourceparts=-); \
-	      fi; \
+	      ci_apt_sources="$$($(PYTHON) tools/ci_ubuntu_apt.py "$$ci_apt_directory")"; \
 	    fi; \
-	    $(PYTHON) tools/download_retry.py sudo timeout --kill-after=10s 300s apt-get $$apt_options $${apt_source_args[@]+"$${apt_source_args[@]}"} -o APT::Update::Error-Mode=any update 2>&1 | tee build/ci/host-tools-update.log; \
+	    if [ -n "$$ci_apt_sources" ]; then \
+	      ci_update_options='-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Acquire::Languages=none -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false -o DPkg::Lock::Timeout=60'; \
+	      : > build/ci/host-tools-update.log; \
+	      while IFS= read -r ci_apt_source; do \
+	        apt_source_args=(-o "Dir::Etc::sourcelist=$$ci_apt_source" -o Dir::Etc::sourceparts=-); \
+	        printf 'Updating Ubuntu indexes using %s\n' "$${ci_apt_source##*/}" | tee -a build/ci/host-tools-update.log; \
+	        if sudo timeout --kill-after=10s 180s apt-get $$ci_update_options "$${apt_source_args[@]}" -o APT::Update::Error-Mode=any update 2>&1 | tee -a build/ci/host-tools-update.log; then \
+	          update_status=0; \
+	          break; \
+	        else \
+	          update_status=$$?; \
+	        fi; \
+	      done <<< "$$ci_apt_sources"; \
+	      if [ "$$update_status" -ne 0 ]; then exit "$$update_status"; fi; \
+	    else \
+	      $(PYTHON) tools/download_retry.py sudo timeout --kill-after=10s 300s apt-get $$apt_options $${apt_source_args[@]+"$${apt_source_args[@]}"} -o APT::Update::Error-Mode=any update 2>&1 | tee build/ci/host-tools-update.log; \
+	    fi; \
 	    $(PYTHON) tools/download_retry.py sudo apt-get $$apt_options $${apt_source_args[@]+"$${apt_source_args[@]}"} install --no-install-recommends -y $$packages 2>&1 | tee build/ci/host-tools-install.log; \
 	  fi; \
 	fi
