@@ -76,3 +76,37 @@ provisions, and rollback of junior creation and privilege effects. Complete
 posterior state and upstream guest gas totals remain outside the qualification.
 The preview upgrade leaves host pricing and the documented compatibility
 decisions in force.
+
+## Regenerated November 30 preview
+
+The maintainer authorized advancing the unreleased `gp-next` preview from
+`7175ee4d98ae2d3132e45101497a2691b24bb683` to
+`af667627ba4bb26baf214d1ac049ba4d202ba2c8` on 2026-11-30. The live branch
+resolved to the target during qualification. Released Gray Paper 0.8.1 at
+`b7044addaf48a09f235531f6188c5e7418bed410` governs the client.
+
+The fourteen-commit advance merges additional edge cases and regenerates
+accumulation vectors and traces. The complete tree comparison records 2,378
+changed paths. Within the existing 228-path preview scope, 54 hashes change,
+covering the changelog, accumulation documentation and the JSON/binary pairs
+for thirteen selected scenarios in each population. The remaining recorded
+report, assurance, preimage, statistics and codec inputs retain their bytes.
+
+Selected account metadata is read from the regenerated JSON and matched in order
+against the paired binary for both transition phases. The native account codec
+checks the resulting records. The accumulation planner retains the paired report
+prefix and selected gas-prefix checks. The report-policy consumer retains both
+populations' metadata, credentials and expected verdicts. These checks qualify
+the recorded consumer scope and its regenerated inputs. Complete posterior
+execution and upstream guest gas totals remain outside this qualification.
+
+The documented Tiny 20M preview budget versus the client's 94M planner floor,
+shared report gas ceilings, fixed service keys, compact statistics gas encoding,
+supervision and historical source identities retain their established decisions.
+
+Observed local qualification passed all 228 recorded source hashes, 31 selected
+Python reference/provenance checks and the native `state_accounts`,
+`report_policy` and `accumulation_round` suites. The latter two each retained
+flat occupied memory across 1,000 ARC cycles. Inventory and checked-in fixture
+provenance checks also passed. Five Python checks initially required access to
+missing historical Git blobs and passed when retried with that access.
