@@ -41,6 +41,26 @@ class StorageResourceValidationTests(unittest.TestCase):
                       dict(peak_rss_bytes=10,minor_faults=True,major_faults=0)):
             with self.assertRaises(ValueError): validate_counters(value)
 
+    def test_recorded_segment_policy_requires_one_lld_selection(self):
+        """The new default remains a checked LLD receipt; duplicate or unpaired options refuse."""
+        report = fixture(lifetime)
+        command = report['checks'][0]['command']
+        command.insert(-1, '--passL:-fuse-ld=lld')
+        command.insert(-1, '--passL:-Wl,-z,separate-code')
+        validate_panel(report, lifetime.SOURCE, lifetime.DEFINES, lifetime.CASES,
+                       lifetime.arguments, lifetime.parse)
+        for duplicate in (True, False):
+            # A layout option cannot authorize an ambiguous or different linker recipe.
+            invalid = copy.deepcopy(report)
+            flags = invalid['checks'][0]['command']
+            if duplicate:
+                flags.insert(-1, '--passL:-Wl,-z,separate-code')
+            else:
+                flags.remove('--passL:-fuse-ld=lld')
+            with self.assertRaises(ValueError):
+                validate_panel(invalid, lifetime.SOURCE, lifetime.DEFINES, lifetime.CASES,
+                               lifetime.arguments, lifetime.parse)
+
     def test_raw_integer_cannot_be_substituted_with_boolean_alias(self):
         """JSON-typed comparison distinguishes True from a genuine native integer one."""
         report = fixture(lifetime)

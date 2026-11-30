@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 
 from native_checks import NativeChecks, ROOT
+from native_linker import recorded_x86_linker_flags
 from pvm_ci_performance import execution_environment, parse_application
 from pvm_guest_compare import unchanged
 from pvm_instruction_profile import calibrate_scope, collect, exclusive_costs, profile_counts
@@ -40,7 +41,7 @@ def sieve_plan(cohort, revision):
     build, = [row for row in cohort['builds'] if row.get('family') == 'guest']
     command = build['run'].get('command', [])
     flags = ['--mm:arc', '--cc:clang', '-d:release', '--opt:speed', '--boundchecks:on',
-             '--passC:-flto=thin', '--passL:-flto=thin', '--passL:-fuse-ld=lld',
+             '--passC:-flto=thin', '--passL:-flto=thin', *recorded_x86_linker_flags(command),
              '-d:pvmX86Jit', '-d:pvmArm64JitOwnerReceipt',
              '--passC:-I'+str(source/'tests/performance'),
              '--passC:-I'+str(source/'native/pvm_jit')]

@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 
 from native_checks import NativeChecks, ROOT
+from native_linker import recorded_x86_linker_flags
 from pvm_benchmark_report import NAMES
 from pvm_ci_performance import execution_environment
 from pvm_guest_compare import unchanged
@@ -40,11 +41,11 @@ def canonical_synthetic_plan(cohort, revision):
         raise ValueError('Missing or ambiguous canonical synthetic source root')
     source = drivers[0].parents[2]
     build, = [row for row in cohort['builds'] if row['family'] == 'synthetic']
+    command = build['run']['command']
     flags = ['--mm:arc', '--cc:clang', '-d:release', '--opt:speed', '--boundchecks:on',
-             '--passC:-flto=thin', '--passL:-flto=thin', '--passL:-fuse-ld=lld', '-d:pvmX86Jit',
+             '--passC:-flto=thin', '--passL:-flto=thin', *recorded_x86_linker_flags(command), '-d:pvmX86Jit',
              '--passC:-I'+str(source/'tests/performance'),
              '--passC:-I'+str(source/'native/pvm_jit')]
-    command = build['run']['command']
     if (len(command) != len(flags)+5 or command[1:2] != ['c'] or command[2:-3] != flags
             or not command[-3].startswith('--nimcache:')
             or command[-2:] != ['--out:'+build['binary'], str(drivers[0])]
