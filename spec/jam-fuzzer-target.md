@@ -77,11 +77,11 @@ passes. Current-profile live generated campaign validation still requires a
 compatible engine and matching complete profile. No campaign Fuzz matrix job is
 claimed by this interface increment.
 
-Current parent-free assurance replay uses the repository-owned schema launcher
-`tests/jam_minifuzz_current.py` because pinned jam-types-py 0.8.1 still declares
-anchored assurances. The launcher uses the pinned codec's public type registry and
-declares C.2 bitfield, E2 validator index and Ed25519 signature fields. The pristine
-upstream minifuzz script still performs its normal decode and comparison work.
+Current parent-free assurance replay uses the pristine jam-types-py schema at
+`954e53b1d657d0430c3561279236871cdcd4f9ba`, with C.2 bitfield, E2 validator
+index and Ed25519 signature fields. The source-checking launcher
+`tests/jam_minifuzz_current.py` executes the pristine upstream minifuzz script
+with its normal decode and comparison work.
 The launcher verifies its source hash before execution. Codec regression checks
 cover literal 67-byte Tiny and 109-byte Full records, every truncated prefix and
 obsolete anchored/trailing records. The strict proxy retains exact current-format

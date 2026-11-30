@@ -4,9 +4,9 @@
 
 """Run pristine upstream minifuzz with the current GP assurance schema.
 
-The pinned jam-types-py 0.8.1 still declares anchored assurances, so the codec's
-public registry supplies parent-free C.2 assurances for current replay. Raw protocol
-requests and responses remain the exact independently prepared current-format bytes.
+The pinned upstream codec supplies parent-free C.2 assurances for current replay.
+Raw protocol requests and responses remain the exact independently prepared
+current-format bytes. The launcher checks the upstream script before execution.
 """
 import hashlib
 import json
@@ -15,16 +15,6 @@ import runpy
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def configure_schema():
-    """Register current assurances after loading the upstream codec's public type definitions."""
-    import jam_types.fuzzer
-    from scalecodec.base import RuntimeConfiguration
-    RuntimeConfiguration().update_type_registry_types({
-        'AvailAssurance': {'type': 'struct', 'type_mapping': [
-            ['bitfield', 'AvailabilityBitfield'], ['validator_index', 'U16'],
-            ['signature', 'Ed25519Signature']]}})
 
 
 def main():
@@ -38,7 +28,6 @@ def main():
     if hashlib.sha256(expected.read_bytes()).hexdigest() != pins['source_sha256'][relative]:
         # Source integrity remains mandatory at the child-process execution boundary.
         raise ValueError('Upstream minifuzz script changed')
-    configure_schema()
     sys.argv = [str(expected), *sys.argv[2:]]
     runpy.run_path(str(expected), run_name='__main__')
 
