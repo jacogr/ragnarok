@@ -261,10 +261,11 @@ class NimonyCISafeguards(unittest.TestCase):
         text = (ROOT/'.github/workflows/ci.yml').read_text()
         groups = [row['group'] for row in selected_families(text, 'e2e', event_context())]
         self.assertCountEqual(groups, [*PLAN.groups(), 'mcp'])
-        for section in workflow(text)['jobs'].values():
+        for job_id, section in workflow(text)['jobs'].items():
             bound = section['timeout-minutes']
             self.assertGreater(bound, 0)
-            self.assertLessEqual(bound, 60) # Deliberate repository execution limit.
+            # Unit's combined fixture preparation and sequential native work has a 90-minute budget.
+            self.assertLessEqual(bound, 90 if job_id == 'unit' else 60)
             self.assertFalse(section.get('continue-on-error', False))
             # Optional cache transport may fail; every setup/check/evidence step stays authoritative.
             self.assertFalse(any(step.get('continue-on-error', False)
