@@ -1,0 +1,78 @@
+# Copyright (c) 2026 Ragnarök contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Qualify the current native stack against master after the receipt memo landed.
+name: PVM dirty-page stack qualification
+"on":
+  push:
+    branches: [codex/ci-pvm-page-final]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    name: Dirty-page stack (${{ matrix.platform.arch }})
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - arch: x86_64
+            runner: ubuntu-26.04
+            suite: pvm_shared_async_x86
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+            suite: pvm_shared_async_arm
+    env:
+      PVM_TARGET_REVISION: 372646a185f0dfbba399404e75269d1eae3687a3
+      PVM_CI_SYSTEM: Linux
+      PVM_CI_ARCH: ${{ matrix.platform.arch }}
+      SUITE: ${{ matrix.platform.suite }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Retain the controller and select the immutable combined head
+        run: |
+          mkdir -p build
+          cp -R experiments/pvm-post2341 build/page-final-controller
+          git fetch --depth 3 origin "$PVM_TARGET_REVISION"
+          git checkout --detach "$PVM_TARGET_REVISION"
+          test "$(git rev-parse HEAD)" = "$PVM_TARGET_REVISION"
+          printf '%s\n' "$PVM_TARGET_REVISION" > build/page-final-head.txt
+      - name: Prepare the pinned compiler, fixture and instruction profiler
+        run: |
+          if ! command -v valgrind >/dev/null; then make host-tools PVM_PROFILE_TOOLS=1; fi
+          make compiler-tools
+          timeout 150s git submodule update --init --depth 1 -- vendor/polkavm
+      - name: Qualify checked memory and the actual native backend
+        run: |
+          python3 tools/native_tests.py --suite pvm_memory_step
+          python3 tools/native_tests.py --suite pvm_memory_reuse
+          python3 tools/native_tests.py --suite "$SUITE"
+      - name: Compare original guests and verify instructions and the private page census
+        run: |
+          PYTHONPATH=tools python3 build/page-final-controller/page/compare.py
+          git diff --exit-code HEAD -- src tests native spec tools docs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pvm-page-final-${{ matrix.platform.arch }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            build/page-final-head.txt
+            build/pvm-page-final/**/*.json
+            build/pvm-page-final/**/*.log
+            build/pvm-page-final/profile-*.callgrind.13
+            build/pvm-page-final/feature.patch
+            build/pvm-page-final/master-sieve
+            build/pvm-page-final/master-doom
+            build/pvm-page-final/candidate-sieve
+            build/pvm-page-final/candidate-doom
+            build/tests/native/selected/*.log
+            build/tests/native/compiler-*/evidence/*.json

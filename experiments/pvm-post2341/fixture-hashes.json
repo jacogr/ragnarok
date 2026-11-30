@@ -1,0 +1,10 @@
+{
+  "pinky/expected-1.bin": "c3c1e2a4bb18a90da8d9e8700db74026324682b07d5c692deb8ef1fa02be8aac",
+  "pinky/input-1.bin": "cff47378c9886a32894b57ad8a630f9d356ef19c3247a911b690c94c3a30926c",
+  "sieve/expected-10000000.bin": "dd2c5f1a1a3a2be2edac2b5c6e52bf4b316a8f9e3e61fef0d85345f36cbd4b99",
+  "sieve/input-10000000.bin": "9cb2b31d104c0c4955b5191220b049a3f9c016735c16c444e10efa5be4e81e9c",
+  "doom/tick.expected": "c0885497b0a1f47c410c7e017bed369c76e1520947da9b9f372326b830eb2d52",
+  "doom/tick.input": "f5fa6a78d876a8c98ae57c3c4dd9aee8ecdf587f354566d3549d209f5df63c71",
+  "doom/tick.events": "845a32d2f454cc3659ef8714f40974a3f5297f734a59d15b7c88794d3304c0cc",
+  "doom/doom1.wad": "1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771"
+}
