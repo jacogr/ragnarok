@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Count validated nonempty bridge transitions. Instrumented clocks have no performance authority.
-name: PVM native continuation probe
+name: PVM remaining native family census
 "on":
   push:
     branches: [codex/ci-pvm-native-handoffs]
@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   census:
-    name: Native continuation probe (${{ matrix.platform.arch }})
+    name: Remaining native family census (${{ matrix.platform.arch }})
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 40
     strategy:
@@ -43,18 +43,15 @@ jobs:
           printf '%s\n' "$PVM_TARGET_REVISION" > build/handoff-head.txt
       - name: Prepare the pinned compiler and reference fixture
         run: |
-          if ! command -v valgrind >/dev/null; then make host-tools PVM_PROFILE_TOOLS=1; fi
           make compiler-tools
-          timeout 150s git submodule update --init --depth 1 -- vendor/polkavm
-      - name: Compare unchanged and bounded native continuation images
+      - name: Exercise read continuations and register rings
         run: |
-          PYTHONPATH=tools python3 build/handoff-controller/fixtures.py
-          PYTHONPATH=tools python3 build/handoff-controller/probe/compare.py
+          PYTHONPATH=tools python3 build/handoff-controller/extra-census.py
           git diff --exit-code HEAD -- src tests native spec tools docs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: pvm-native-probe-${{ matrix.platform.arch }}
+          name: pvm-native-extra-${{ matrix.platform.arch }}
           retention-days: 14
           if-no-files-found: warn
           path: |
