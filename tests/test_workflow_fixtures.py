@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Ragnarök contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Require GitHub-compatible duplicate-key refusal without rejecting valid YAML merge overrides."""
+"""Validate duplicate-safe workflows and complete or reproducible focused Unit dispatch."""
 from pathlib import Path
 import unittest
-from workflow_fixtures import workflow
+from workflow_fixtures import event_context, expression, selected_families, workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,6 +41,67 @@ class WorkflowConfigurationTests(unittest.TestCase):
                         self.assertIn(field['default'], field['options'])
                     elif field['type'] == 'string':
                         self.assertIsInstance(field['default'], str)
+
+
+class UnitDispatchTests(unittest.TestCase):
+    """Focused retries retain the original family and seed without narrowing automatic verification."""
+
+    def setUp(self):
+        """Read the production workflow so tests exercise its actual selection expressions."""
+        self.text = (ROOT/'.github/workflows/ci.yml').read_text()
+        self.configuration = workflow(self.text)
+        self.complete = selected_families(self.text, 'unit', event_context())
+
+    def test_each_focused_dispatch_reproduces_its_declared_family(self):
+        """Every offered shard executes exactly its original suite family with the requested seed."""
+        options = self.configuration['on']['workflow_dispatch']['inputs']['unit_shard']['options']
+        self.assertEqual(set(options)-{'all'},
+                         {row['shard'] for row in self.complete if row['group'] == 'suites'})
+        for shard in options:
+            if shard == 'all':
+                continue  # Complete requests retain the corpus jobs and are checked separately.
+            with self.subTest(shard=shard):
+                context = event_context('workflow_dispatch', suite='unit')
+                context['github']['run_id'] = 'new-run'
+                context['inputs'].update(unit_shard=shard, unit_seed='46414299135')
+                expected = next(row for row in self.complete if row['shard'] == shard)
+                self.assertEqual(selected_families(self.text, 'unit', context), [expected])
+                self.assertEqual(expression(self.configuration['jobs']['unit']['env']['CI_SHARD_SEED'],
+                                            context), '46414299135')
+
+    def test_automatic_and_complete_requests_keep_every_family(self):
+        """Automatic and full verification preserve corpus and suite coverage even with replay inputs."""
+        contexts = [
+            event_context(),
+            event_context('pull_request', action='labeled', label='ci:unit'),
+            event_context('pull_request', action='labeled', label='ci:full'),
+            event_context('workflow_dispatch', suite='full'),
+        ]
+        for context in contexts:
+            # Replay inputs belong to an explicit manual Unit request.
+            context['inputs'].update(unit_shard='13/15', unit_seed='46414299135')
+            self.assertEqual(selected_families(self.text, 'unit', context), self.complete)
+        context = event_context('workflow_dispatch', suite='unit')
+        for selection in ('all', ''):
+            # Both the declared default and an absent optional value preserve complete execution.
+            context['inputs']['unit_shard'] = selection
+            self.assertEqual(selected_families(self.text, 'unit', context), self.complete)
+        self.assertEqual({row['group'] for row in self.complete}, {'suites', 'corpus'})
+
+    def test_default_and_automatic_seeds_use_the_current_run(self):
+        """A prior seed applies only to manual Unit verification and empty input selects the run ID."""
+        contexts = [
+            event_context(),
+            event_context('pull_request', action='labeled', label='ci:unit'),
+            event_context('workflow_dispatch', suite='full'),
+            event_context('workflow_dispatch', suite='unit'),
+        ]
+        source = self.configuration['jobs']['unit']['env']['CI_SHARD_SEED']
+        for context in contexts:
+            context['github']['run_id'] = 'new-run'
+            context['inputs']['unit_seed'] = (
+                '' if context['inputs']['suite'] == 'unit' else '46414299135')
+            self.assertEqual(expression(source, context), 'new-run')
 
 
 if __name__ == '__main__':
