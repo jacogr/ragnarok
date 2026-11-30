@@ -43,14 +43,13 @@ class MinifuzzBoundaries(unittest.TestCase):
         environment['PYTHONPATH'] = str(Path(__file__).parent)+os.pathsep+environment['PYTHONPATH']
         code = '''
 import json
-from jam_minifuzz_current import configure_schema
+import jam_types.fuzzer
 from jam_types import ScaleBytes, spec
 from scalecodec.base import RuntimeConfiguration
 from scalecodec.exceptions import RemainingScaleBytesNotEmptyException
-configure_schema()
 results = []
 for profile, mask_bytes, validator in [('tiny', 1, 5), ('full', 43, 1022)]:
-    # Independent literal fields exercise geometry changes after current-schema registration.
+    # Independent literal fields exercise geometry changes in the pristine current codec.
     spec.set_spec(profile)
     wire = b'\\x01'+bytes(mask_bytes-1)+validator.to_bytes(2, 'little')+b'Z'*64
     current = RuntimeConfiguration().create_scale_object('AvailAssurance', data=ScaleBytes(wire))
@@ -108,13 +107,14 @@ service = round_trip('ServiceInfo', sys.argv[2])
 assurance = round_trip('AvailAssurance', sys.argv[3])
 print(json.dumps([activity, service, sorted(assurance)]))
 '''
-        anchored = (b'A'*32 + b'\x01' + b'\x05\x00' + b'Z'*64).hex()
+        assurance = b'\x01' + b'\x05\x00' + b'Z'*64
         for schema, activity, service, expected in (
                 ('current', current_activity, current_service, values),
                 ('0.8.0', historical_activity, historical_service, historical_values)):
             with self.subTest(schema=schema):
                 _, environment = prepare(schema=schema)
-                result = subprocess.run([sys.executable, '-S', '-c', code, activity.hex(), service.hex(), anchored],
+                result = subprocess.run([sys.executable, '-S', '-c', code, activity.hex(), service.hex(),
+                                         (assurance if schema == 'current' else b'A'*32 + assurance).hex()],
                                         env=environment, capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
                 record, account, fields = json.loads(result.stdout)
@@ -124,7 +124,8 @@ print(json.dumps([activity, service, sorted(assurance)]))
                 supervisor = {k: v for k, v in account.items() if k.startswith('supervisor')}
                 self.assertEqual(supervisor, {'supervisor': 42, 'supervisor_creation_slot': 11,
                                               'supervisor_balance': 17} if schema == 'current' else {})
-                self.assertEqual(fields, ['anchor', 'bitfield', 'signature', 'validator_index'])
+                self.assertEqual(fields, ['bitfield', 'signature', 'validator_index'] if schema == 'current'
+                                 else ['anchor', 'bitfield', 'signature', 'validator_index'])
 
     def archive(self, name='source/value.py'):
         buffer = io.BytesIO()
