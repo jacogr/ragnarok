@@ -20,6 +20,7 @@ from setup_nimony import ROOT, cache_directory
 from functools import lru_cache
 from ci_shards import stratified
 from nim_dependencies import transitive_dependencies
+from native_linker import native_linker_flags
 
 # Share directory-discovered suite identities with selection, cumulative reports and provenance.
 from verification_inventory import UNIT_SOURCES, UNIT_SUITES, ARC_SUITES
@@ -117,9 +118,8 @@ def unit_command(compiler, name=None, libraries=None):
     for define in NATIVE_REQUIREMENTS[name]['defines'] if name is not None else ():
         # Integration remains an explicit per-suite opt-in, independent of library preparation.
         flags.append('-d:'+define)
-    if platform.system() == 'Linux':
-        # Keep the established Linux LLD linker rather than relying on the runner's defaults.
-        flags.append('--passL:-fuse-ld=lld')
+    # Linked unit executables use the shipped peer's host-specific linker policy.
+    flags += native_linker_flags()
     # Serial suites with identical build inputs can reuse semantic intermediates; each main still
     # compiles and runs separately. Separate profiles protect observer renames, defines and native ABIs.
     inputs = []

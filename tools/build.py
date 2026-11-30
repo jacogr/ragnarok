@@ -13,6 +13,7 @@ import platform
 import subprocess
 from setup_nimony import ROOT, installed, cache_directory
 from pvm_jit_platform import native_defines
+from native_linker import native_linker_flags
 
 
 # Keep the shipped peer profile explicit; the same checks/LTO and public headers are used by verification.
@@ -24,8 +25,8 @@ def build_command(compiler, output, crypto, bandersnatch, quic, polkavm=None):
         # The pinned io_uring writer reports EAGAIN as a stream error. The epoll
         # backend keeps the operation pending and preserves partial write progress.
         flags += ['-d:nimIoringNoUring']
-        # Linux uses the same LTO linker as the canonical verification path.
-        flags.append('--passL:-fuse-ld=lld')
+    # The shipped peer and canonical verification share one native executable-layout policy.
+    flags += native_linker_flags()
     for name in ('crypto', 'bandersnatch', 'quic', 'pvm_jit'):
         # Only project-maintained public C headers are visible to generated call sites.
         flags.append('--passC:-I'+str(ROOT/'native'/name))

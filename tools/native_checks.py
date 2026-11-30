@@ -15,6 +15,7 @@ import platform
 import subprocess
 import time
 from setup_nimony import cache_directory
+from native_linker import native_linker_flags
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -69,9 +70,8 @@ class NativeChecks:
         if effective_lto:
             # Units/contracts may opt out of link-time optimization without disabling runtime checks.
             flags += ['--passC:-flto=thin', '--passL:-flto=thin']
-        if platform.system() == 'Linux':
-            # Preserve the established Linux LLD linker choice on that host.
-            flags += ['--passL:-fuse-ld=lld']
+        # Keep verification and the shipped peer on the same host-specific executable layout.
+        flags += native_linker_flags()
         if crypto_library is not None:
             # Crypto clients use the maintained public C header and one explicit native library.
             flags += [f'--passC:-I{ROOT/"native/crypto"}', f'--passL:{crypto_library}',

@@ -57,7 +57,7 @@ def cohort(root):
     build['binary_sha256'] = files[str(binary)] = digest(binary.read_bytes())
     build['run']['command'] = [str(root/'compiler/nimony'), 'c', '--mm:arc', '--cc:clang',
         '-d:release', '--opt:speed', '--boundchecks:on', '--passC:-flto=thin',
-        '--passL:-flto=thin', '--passL:-fuse-ld=lld', '-d:pvmX86Jit',
+        '--passL:-flto=thin', '--passL:-fuse-ld=lld', '--passL:-Wl,-z,separate-code', '-d:pvmX86Jit',
         '-d:pvmArm64JitOwnerReceipt', '--passC:-I'+str(root/'tests/performance'),
         '--passC:-I'+str(root/'native/pvm_jit'), '--nimcache:'+str(root/'cache'),
         '--out:'+str(binary), str(driver)]

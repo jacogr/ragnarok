@@ -19,6 +19,7 @@ import sys
 import tarfile
 
 from native_checks import NativeChecks, ROOT
+from native_linker import recorded_x86_linker_flags
 from setup_nimony import cache_directory, installed
 from pvm_arm64_jit_applications import parse_run
 from pvm_guest_compare import unchanged, snapshot_imports
@@ -59,7 +60,7 @@ def canonical_doom_plan(cohort, revision):
     build, = [row for row in cohort['builds'] if row.get('family') == 'doom']
     command = build['run'].get('command', [])
     flags = ['--mm:arc', '--cc:clang', '-d:release', '--opt:speed', '--boundchecks:on',
-             '--passC:-flto=thin', '--passL:-flto=thin', '--passL:-fuse-ld=lld',
+             '--passC:-flto=thin', '--passL:-flto=thin', *recorded_x86_linker_flags(command),
              '-d:pvmX86Jit', '-d:pvmArm64JitOwnerReceipt',
              '--passC:-I'+str(source/'tests/performance'),
              '--passC:-I'+str(source/'native/pvm_jit')]

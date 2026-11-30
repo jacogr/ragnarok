@@ -76,7 +76,11 @@ def validate_build(check, source, defines):
     expected = [*required, include, rpath, *['-d:'+d for d in defines]]
     if any(flags.count(v) != 1 for v in expected) or len(libraries.intersection(flags)) != 1:
         raise ValueError('Missing resource build input flags')
-    allowed = set(expected) | libraries | {'--passL:-fuse-ld=lld'}
+    # Both recorded layout policies retain checked code generation and the same LLD linker.
+    separate = '--passL:-Wl,-z,separate-code'
+    if separate in flags and (flags.count(separate) != 1 or flags.count('--passL:-fuse-ld=lld') != 1):
+        raise ValueError('Ambiguous executable segment policy')
+    allowed = set(expected) | libraries | {'--passL:-fuse-ld=lld', separate}
     if any(v not in allowed and not v.startswith(('--out:','--nimcache:')) for v in flags):
         raise ValueError('Unchecked or undeclared resource build flag')
     return outputs[0]

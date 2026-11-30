@@ -93,6 +93,11 @@ the exact build profile; workers reuse only their own compatible intermediates. 
 advisory lock serializes standalone and cumulative unit invocations through evidence validation, including exceptional exits. Cumulative runs log
 the active batch and its elapsed time.
 
+The shipped peer, native checks and Hastur share the host-specific linker policy in
+[`tools/native_linker.py`](../../tools/native_linker.py), including Linux x86 executable-segment
+alignment. Canonical archived profile readers retain both documented ELF layout recipes while
+requiring the complete ordered command.
+
 CI partitions discovered unit work across fifteen bounded jobs, keeping each job's
 linked/resource work sequential.
 Selected PVM AddressSanitizer replays are distinct `asan:<suite>` tasks in that same plan.
