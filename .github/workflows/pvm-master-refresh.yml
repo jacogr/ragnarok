@@ -18,13 +18,13 @@ jobs:
       matrix:
         target:
           - pr: 2341
-            revision: 3b0070bc3935d76494a9f02650a8d593ffdef4f6
+            revision: 2cf55967beb3766cf23ddef09b2cee35e23b8afc
             memory: "1"
           - pr: 2347
-            revision: fe13d9c1207cc28c47d5dbeb6b77c90fd9692245
+            revision: 26767b4c9a3e7be62e80c7ab589da9c108c05f34
             memory: "0"
           - pr: 2351
-            revision: 83b1d22b069ae0aaf44a919008271bc7db6d109e
+            revision: 9e73be9f25913a07ff03cc4b1a6a965ba35a785d
             memory: "0"
         platform:
           - arch: arm64
