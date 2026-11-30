@@ -24,10 +24,10 @@ the separately pinned live-driver dependencies.
 
 Current-profile generated replays launch the pristine minifuzz script through
 `tests/jam_minifuzz_current.py` with separately pinned `jam-types-py` 0.8.1.
-That release still includes the historical C.2 assurance anchor. The launcher registers the authorized
-parent-free assurance fields with the codec's public `update_type_registry_types`
-API. Tiny and Full records use the actual profile geometry. Dependency sources,
-pins and the upstream script retain their exact bytes; requests and replies are
+The pinned codec at `954e53b1d657d0430c3561279236871cdcd4f9ba` supplies parent-free
+C.2 assurances directly. The launcher verifies the upstream script's hash before
+execution. Tiny and Full records use the actual profile geometry. Dependency sources,
+pins and the upstream script retain their exact bytes. Requests and replies are
 compared byte-for-byte with the independently calculated current-format plan.
 GP 0.8.0 sessions retain their original schema in a separate import environment.
 See [minifuzz schema selection](jam-minifuzz.md#schema-releases).

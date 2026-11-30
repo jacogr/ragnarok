@@ -11,10 +11,10 @@
     "jam-types-py": {
       "version": "0.8.1",
       "repository": "https://github.com/jam-conformance/jam-types-py",
-      "commit": "e16736768c0492eae282377b75bb4c8c01563519",
-      "url": "https://codeload.github.com/jam-conformance/jam-types-py/zip/e16736768c0492eae282377b75bb4c8c01563519",
-      "sha256": "c21a5691b1aad99e6f26660ef7757738b7411532917f1715ca448d5ec80ba163",
-      "directory": "jam-types-py-e16736768c0492eae282377b75bb4c8c01563519"
+      "commit": "954e53b1d657d0430c3561279236871cdcd4f9ba",
+      "url": "https://codeload.github.com/jam-conformance/jam-types-py/zip/954e53b1d657d0430c3561279236871cdcd4f9ba",
+      "sha256": "f4406619e3b749542e1df171ef6e647f20a401c70d2bbcb67d9b358d98053469",
+      "directory": "jam-types-py-954e53b1d657d0430c3561279236871cdcd4f9ba"
     }
   },
   "historical_jam_types": {

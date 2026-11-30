@@ -58,18 +58,33 @@ exact exchanges across three host profiles, each with its own mismatch control.
 
 ## Schema releases
 
-Current replay uses jam-types-py v0.8.1 at
-`e16736768c0492eae282377b75bb4c8c01563519`. The pinned archive SHA-256 is
-`c21a5691b1aad99e6f26660ef7757738b7411532917f1715ca448d5ec80ba163`.
-The file delta is confined to `jam_types/types.py`. Validator activity counters
-become compact naturals and the preimage byte count widens to 64 bits.
-`ServiceInfo` gains supervisor identity, creation slot and protected balance.
+Current replay pins jam-types-py at immutable commit
+`954e53b1d657d0430c3561279236871cdcd4f9ba`. The archive SHA-256 is
+`f4406619e3b749542e1df171ef6e647f20a401c70d2bbcb67d9b358d98053469`.
+The delta from the previous pin removes `anchor` from `AvailAssurance` and
+sets the package metadata to 0.8.1. Compact validator activity counters and
+supervised service metadata retain their current encodings.
+
+On 2026-11-30 the default branch and the restored `v0.8.1` Git tag both resolved
+to this commit, and the release endpoint returned `v0.8.1`. The morning watch
+had observed 404 responses for the tag and release. The immutable commit and
+archive digest identify the qualified source independently of publication state.
 [Upstream release](https://github.com/jam-conformance/jam-types-py/releases/tag/v0.8.1)
 
-The release still declares the anchor in `AvailAssurance`. The current replay
-launcher keeps the parent-free registry definition and exact Tiny and Full byte
-checks. The whole-map socket replay still compares bytes independently of decoded
-objects and keeps the real mismatch control.
+The current launcher now relies on the pristine upstream assurance schema.
+It verifies the minifuzz script's source hash before execution. Literal 67-byte
+Tiny and 109-byte Full records, truncated prefixes and obsolete anchored or
+trailing records qualify the codec directly. Whole-map socket replay compares
+complete request and response bytes independently of decoded objects and
+retains the real mismatch controls.
+
+Qualification on 2026-11-30 passed eight independently prepared Tiny and Full
+guest sessions, with 129 exact exchanges and 47 accepted imports across two host
+profiles. Each profile's deliberately corrupted reply triggered the real upstream
+mismatch diagnostic despite its zero process exit status. Fourteen codec,
+historical-isolation and replay-plan tests, thirteen provenance tests, inventory
+and fixture-provenance checks passed. This qualification covers the selected
+guest replays. The optional complete replay was stopped during plan preparation.
 
 For GP 0.8.0 sessions, `setup_jam_minifuzz.prepare(schema='0.8.0')` returns the
 pristine upstream script and an isolated environment containing the original
