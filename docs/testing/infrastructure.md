@@ -140,7 +140,29 @@ use `CI_SHARD_SEED=<run-id> CORPUS_SHARD=1/3 make check-corpus`, followed by
 `CORPUS_SHARD=1/3 make summary-corpus`. Omitting `CORPUS_SHARD` still runs the full corpus locally;
 partial reports retain `corpus_shard` and `shard_seed` and cannot borrow sibling-shard results.
 Exact expected identities are reconstructed from the recorded seed, and the aggregate check
-requires every shard to succeed. CI jobs share a 60-minute limit; individual command timeouts remain unchanged.
+requires every shard to succeed. Unit jobs have a 90-minute whole-job limit for
+fixture preparation and sequential native verification. The native runner enforces
+its per-command deadlines.
+
+For a focused GitHub reproduction, dispatch `suite=unit` with `unit_shard=13/15`
+and `unit_seed=<original-run-id>`. The job retains the original shard identity,
+assignment, checked builds, fixtures, ARC observations and report validation.
+The default `unit_shard=all` schedules the complete suite and corpus matrix.
+An empty `unit_seed` selects the new run ID. These inputs apply to manual Unit
+requests. Automatic and full selections execute the complete matrix.
+
+```sh
+gh workflow run ci.yml --ref <repair-branch> -f suite=unit \
+  -f unit_shard=13/15 -f unit_seed=46414299135
+```
+
+The November 30 master shard at `2bdf3183` completed 73 Hastur suites and reached
+its final `management_http` suite 1.37 seconds before GitHub's one-hour deadline.
+Selected preparation and initial checks consumed roughly 26 minutes before those
+suites. The whole-job budget includes both stages. GitHub rejects a single-job
+retry while its parent run is still active, so the manual shard and seed inputs
+allow the original partition to be reproduced independently.
+[Timeout evidence](https://github.com/jacogr/ragnarok/actions/runs/46414299135/job/141832958353)
 
 `make check-inventory` loads these profiles before provisioning. New suites add their own file;
 no shared manifest entry or central provenance-path addition is needed.
