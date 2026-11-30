@@ -73,6 +73,50 @@ proc checkCollidingFusionReceipts() =
     state.path[0] = state.path[0] or 0xff00 # Unwritten tail bytes retain no authority.
     assert checkNativeFusionExit(memo, blocks, entry, next, 100, 100, state) == proven
 
+proc checkTwoWayFusionReceipts() =
+  ## Three literal paths share preferred slot 1203 and set 601. Both ways retain the full proof.
+  ## The malformed long middle word shares that set and the unchanged first/last words.
+  let blocks = [
+    NativeFusionBlock(header: 10, terminal: 11, span: 1, price: 3,
+      targets: [638'u32, NativeEntryFailure]),
+    NativeFusionBlock(header: 20, terminal: 21, span: 1, price: 7,
+      targets: [5625'u32, NativeEntryFailure]),
+    NativeFusionBlock(header: 30, terminal: 32, span: 2, price: 5,
+      targets: [9581'u32, NativeEntryFailure]),
+    NativeFusionBlock(header: 9581, terminal: 9584, span: 3, price: 7,
+      targets: [30'u32, NativeEntryFailure])]
+  var memo = default(NativeFusionReceipts)
+  for index in [0, 1, 0, 2, 2, 1, 0, 2, 0, 2, 1, 2]:
+    # Touch the first short path before the long fill, placing that long proof in the companion way.
+    let entry = blocks[index].header
+    let next = blocks[index].targets[0]
+    let debit = if index == 0: 3'u64 elif index == 1: 7'u64 else: 101'u64
+    let attempts = if index == 2: 42'u64 else: 1'u64
+    var state = NativeFusionContext(gas: 1000-debit, remaining: 1000-attempts,
+      visits: (if index == 2: 17'u64 else: 1'u64))
+    if index == 2:
+      # Seventeen visits alternate source tokens three/four and end at token three.
+      state.path[0] = 0x0403040304030403'u64
+      state.path[1] = 0x0403040304030403'u64
+      state.path[2] = 3
+      var malformed = state
+      malformed.path[1] = 0x04030403040fac00'u64
+      assert not nativeFusionExit(blocks, entry, next, 1000, 1000, malformed).valid
+      assert not checkNativeFusionExit(memo, blocks, entry, next, 1000, 1000, malformed).valid,
+        "a companion proof cannot authorize a colliding malformed middle word"
+    else:
+      state.path[0] = uint64(index+1)
+    let proven = nativeFusionExit(blocks, entry, next, 1000, 1000, state)
+    assert proven.valid and proven.branches and proven.attempted == uint32(attempts)
+    assert checkNativeFusionExit(memo, blocks, entry, next, 1000, 1000, state) == proven
+    assert checkNativeFusionExit(memo, blocks, entry, next, 1000, 1000, state) == proven
+    assert not checkNativeFusionExit(memo, blocks, entry+1, next, 1000, 1000, state).valid
+    assert not checkNativeFusionExit(memo, blocks, entry, next+1, 1000, 1000, state).valid
+    assert not checkNativeFusionExit(memo, blocks, entry, next, 1001, 1000, state).valid
+    assert not checkNativeFusionExit(memo, blocks, entry, next, 1000, 1001, state).valid
+    state.paid = 1
+    assert not checkNativeFusionExit(memo, blocks, entry, next, 1000, 1000, state).valid
+
 proc checkLongFusionReceipts() =
   ## Word-boundary paths keep complete identity, exact debits and paid/unpaid exit modes.
   let blocks = [
@@ -1212,6 +1256,7 @@ proc runStaticFusion*() =
   runMemoryWindows()
   checkRepeatedFusionReceipt()
   checkCollidingFusionReceipts()
+  checkTwoWayFusionReceipts()
   checkLongFusionReceipts()
   when NativeReadCycleEnabled:
     checkScalarFusionCycles()
