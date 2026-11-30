@@ -23,7 +23,7 @@ ROOT = Path.cwd()
 OUT = ROOT/'build/pvm-page-costs'
 
 
-def build_variants():
+def build_variants(roles=('master', 'candidate', 'rebuild', 'noinline')):
     """Use identical source, generated-C, cache and output paths with a fresh private cache each time."""
     sources = {name: (ROOT/name).read_bytes() for name in compare.FILES}
     baseline = {name: compare.checked_command(['git', 'show', compare.MASTER+':'+name])
@@ -40,9 +40,9 @@ def build_variants():
     compile_folder = ROOT/'build/tests/pvm-performance'
     compile_folder.mkdir(parents=True, exist_ok=True)
     try:
-        for role in ('master', 'candidate', 'rebuild', 'noinline'):
+        for role in roles:
             # Rebuilt master is a source-equal build control, beyond the earlier same-image A/A control.
-            selected = baseline if role in ('master', 'rebuild') else sources
+            selected = baseline if role in ('master', 'rebuild', 'separate-master') else sources
             for name, content in selected.items():
                 (ROOT/name).write_bytes(content)
             if role == 'noinline':
@@ -62,6 +62,7 @@ def build_variants():
                 row, binary = checks.build(compiler, source, label,
                     defines=(*native_defines(), 'pvmArm64JitOwnerReceipt'),
                     cflags=('-I'+str(source.parent), '-I'+str(ROOT/'native/pvm_jit')),
+                    link_flags=('-Wl,-z,separate-code',) if role.startswith('separate-') else (),
                     environment=execution_environment(), timeout=360)
                 if row['exit_code']:
                     raise RuntimeError(row['output'][-5000:])
@@ -89,7 +90,9 @@ def retain_machine_code(images):
     for (role, driver), binary in images.items():
         # Full evidence remains in artifacts; the controller prints no disassembly to the job log.
         for tool, args in (('symbols', ['nm', '-S', '--defined-only', '--size-sort']),
-                           ('disassembly', ['objdump', '-d', '--no-show-raw-insn'])):
+                           ('disassembly', ['objdump', '-d', '--no-show-raw-insn']),
+                           ('sections', ['objdump', '--section-headers']),
+                           ('segments', ['readelf', '--program-headers'])):
             result = checks.command([*args, binary], role+'-'+driver+'-'+tool)
             if result['exit_code']:
                 raise RuntimeError('Cannot retain '+tool+' for '+str(binary))
