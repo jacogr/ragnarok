@@ -1,0 +1,61 @@
+# Copyright (c) 2026 Ragnarök contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Inspect the reproducible x86 control cost and one cold-emitter inlining hypothesis.
+name: PVM page-cache layout diagnosis
+"on":
+  push:
+    branches: [codex/ci-pvm-page-layout]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      PVM_TARGET_REVISION: d911dd98ec7367f0de1cc704a8bcd2242dcd4fda
+      PVM_CI_SYSTEM: Linux
+      PVM_CI_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Retain the controller and select the immutable production head
+        run: |
+          mkdir -p build
+          cp -R experiments/pvm-post2341 build/post2341-controller
+          git fetch --depth 2 origin "$PVM_TARGET_REVISION"
+          git checkout --detach "$PVM_TARGET_REVISION"
+          test "$(git rev-parse HEAD)" = "$PVM_TARGET_REVISION"
+          printf '%s\n' "$PVM_TARGET_REVISION" > build/page-costs-head.txt
+      - name: Prepare pinned compiler, fixture and instruction profiler
+        run: |
+          if ! command -v valgrind >/dev/null; then make host-tools PVM_PROFILE_TOOLS=1; fi
+          make compiler-tools
+          timeout 150s git submodule update --init --depth 1 -- vendor/polkavm
+      - name: Retain normal machine code and compare a cold-emitter boundary
+        run: |
+          PYTHONPATH=tools python3 build/post2341-controller/page/layout.py
+          git diff --exit-code HEAD -- src tests native spec tools
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pvm-page-layout-x86_64
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            build/page-costs-head.txt
+            build/pvm-page-costs/**/*.json
+            build/pvm-page-costs/**/*.log
+            build/pvm-page-costs/master-sieve
+            build/pvm-page-costs/master-doom
+            build/pvm-page-costs/candidate-sieve
+            build/pvm-page-costs/candidate-doom
+            build/pvm-page-costs/rebuild-sieve
+            build/pvm-page-costs/rebuild-doom
+            build/pvm-page-costs/noinline-sieve
+            build/pvm-page-costs/noinline-doom
