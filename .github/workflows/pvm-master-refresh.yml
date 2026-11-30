@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Refresh selected native qualification on the immutable published PVM PR heads.
-name: PVM checked-memory refresh
+name: PVM current-master refresh
 "on":
   push:
     branches: [codex/ci-pvm-master-refresh-20261130]
@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   qualify:
-    name: PVM memory refresh PR ${{ matrix.target.pr }} (${{ matrix.platform.arch }})
+    name: PVM refresh PR ${{ matrix.target.pr }} (${{ matrix.platform.arch }})
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 15
     strategy:
@@ -18,7 +18,14 @@ jobs:
       matrix:
         target:
           - pr: 2341
-            revision: 4413aa90ce7821fd679fa416cf6280faa0efe423
+            revision: 3b0070bc3935d76494a9f02650a8d593ffdef4f6
+            memory: "1"
+          - pr: 2347
+            revision: fe13d9c1207cc28c47d5dbeb6b77c90fd9692245
+            memory: "0"
+          - pr: 2351
+            revision: 83b1d22b069ae0aaf44a919008271bc7db6d109e
+            memory: "0"
         platform:
           - arch: arm64
             runner: ubuntu-26.04-arm
@@ -39,17 +46,22 @@ jobs:
       - name: Qualify the exact updated PVM head
         env:
           EXPECTED_REVISION: ${{ matrix.target.revision }}
+          SUITE: ${{ matrix.platform.suite }}
+          MEMORY_SUITES: ${{ matrix.target.memory }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
           printf '%s\n' "$EXPECTED_REVISION" > build/pvm-master-refresh-head.txt
           printf 'Qualifying %s on %s/%s\n' "$EXPECTED_REVISION" "$(uname -s)" "$(uname -m)"
-          python3 tools/native_tests.py --suite pvm_memory_step
-          python3 tools/native_tests.py --suite pvm_memory_reuse
+          if test "$MEMORY_SUITES" = "1"; then
+            python3 tools/native_tests.py --suite pvm_memory_step
+            python3 tools/native_tests.py --suite pvm_memory_reuse
+          fi
+          python3 tools/native_tests.py --suite "$SUITE"
           git diff --exit-code HEAD -- src tests native spec tools
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: pvm-memory-refresh-pr${{ matrix.target.pr }}-${{ matrix.platform.arch }}
+          name: pvm-refresh-pr${{ matrix.target.pr }}-${{ matrix.platform.arch }}
           retention-days: 14
           if-no-files-found: warn
           path: |
