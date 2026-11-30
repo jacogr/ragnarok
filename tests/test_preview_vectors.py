@@ -27,7 +27,7 @@ class PreviewVectors(unittest.TestCase):
                 _, evidence = prepare(Path(folder))
                 self.assertEqual(evidence['cases'], expected)
                 self.assertEqual(evidence['vector_commit'],
-                                 '7175ee4d98ae2d3132e45101497a2691b24bb683')
+                                 'af667627ba4bb26baf214d1ac049ba4d202ba2c8')
 
     def test_boundary_service_statistics(self):
         """The published maximum count retains two distinct per-service contributions."""
