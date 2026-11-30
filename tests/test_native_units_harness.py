@@ -6,6 +6,7 @@
 Exposes NativeUnitHarness for unittest discovery; test methods exercise the stated contracts.
 """
 from pathlib import Path
+from contextlib import ExitStack
 import fcntl
 import json
 import hashlib
@@ -240,19 +241,31 @@ class NativeUnitHarness(unittest.TestCase):
 
     # The quick plan discovers pure codecs once and links each state case with its explicit native profile.
     def test_unit_entrypoint(self):
-        with temporary_folder('hastur') as folder:
-            libraries = native_libraries(folder)
-            commands = unit_plan(folder/'nimony', libraries)
-            supported = [name for name in native_tests.UNIT_LINKS if native_tests.supports_unit(name)]
-            self.assertEqual(len(commands), 1+len(supported))
-            self.assertEqual(commands[0][0], sys.executable)
-            self.assertIn(str(ROOT/'tools/native_codec.py'), commands[0])
-            self.assertIn(str((folder/'hastur').resolve()), commands[0])
-            self.assertEqual(commands[0][-1], str(native_tests.UNIT_ROOT))
-            self.assertFalse(any('--passL:' in arg and 'flto' not in arg and 'fuse-ld' not in arg
-                                 for arg in commands[0]))
-            self.assertCountEqual([arguments[-1] for arguments in commands[1:]],
-                                  [str(native_tests.unit_source(name)) for name in supported])
+        """Keep pure codecs free of foreign libraries on the native host and Linux x86 policy path."""
+        for system in (None, 'Linux'):
+            # The explicit x86 host exercises the layout option even on Darwin/ARM development machines.
+            with self.subTest(system=system or 'native'), ExitStack() as context:
+                if system is not None:
+                    context.enter_context(patch.object(native_tests.platform, 'system', return_value=system))
+                    context.enter_context(patch.object(native_tests.platform, 'machine', return_value='x86_64'))
+                folder = context.enter_context(temporary_folder('hastur'))
+                libraries = native_libraries(folder)
+                commands = unit_plan(folder/'nimony', libraries)
+                supported = [name for name in native_tests.UNIT_LINKS if native_tests.supports_unit(name)]
+                self.assertEqual(len(commands), 1+len(supported))
+                self.assertEqual(commands[0][0], sys.executable)
+                self.assertIn(str(ROOT/'tools/native_codec.py'), commands[0])
+                self.assertIn(str((folder/'hastur').resolve()), commands[0])
+                self.assertEqual(commands[0][-1], str(native_tests.UNIT_ROOT))
+                allowed = {'--forward:--passL:-flto=thin', '--forward:--passL:-fuse-ld=lld',
+                           '--forward:--passL:-Wl,-z,separate-code'}
+                links = {arg for arg in commands[0] if '--passL:' in arg}
+                # Admit only exact checked-profile options; a foreign library with a similar name still fails.
+                self.assertLessEqual(links, allowed)
+                if system == 'Linux':
+                    self.assertIn('--forward:--passL:-Wl,-z,separate-code', links)
+                self.assertCountEqual([arguments[-1] for arguments in commands[1:]],
+                                      [str(native_tests.unit_source(name)) for name in supported])
 
     # Omitting selection preserves complete batching and all existing ARC evidence checks.
     def test_complete_run_scope(self):
