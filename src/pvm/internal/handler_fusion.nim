@@ -362,10 +362,11 @@ when declared(FlatFrame):
     if hasIndirect:
       # Static-only candidates need neither a temporary target map nor a scan of the original table.
       if not markFlatIndirectEntries(f, requested): return @[]
-    for index in 0..<requested.len:
-      # Carry a copied hint only after every refusal guard; source eligibility and ranking stay independent.
-      let header = requested[index].header
-      requested[index].samples = flatFusionSampleCount(probe, header)
+    when defined(pvmX86Jit):
+      for index in 0..<requested.len:
+        # ARM already keeps every lane resident; only x86 needs these hints after refusal guards.
+        let header = requested[index].header
+        requested[index].samples = flatFusionSampleCount(probe, header)
     requested
 
   proc offerFlatFusion(f: FlatFrame, probe: FlatFusionProbe) =

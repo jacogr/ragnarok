@@ -52,7 +52,8 @@ when declared(X86Block):
     var uses = default(array[13, uint64])
     for item in blocks:
       if not item.complete: continue
-      let weight = max(1'u64, uint64(item.samples))
+      let observations = uint64(item.samples)
+      let weight = if observations == 0: 1'u64 else: observations
       for index in 0..<int(item.terminal-item.header)-1:
         scoreX86FusionOperation(uses, result.written, item.operations[index], weight)
       if item.indirect:
