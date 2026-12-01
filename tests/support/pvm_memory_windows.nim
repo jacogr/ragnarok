@@ -60,6 +60,13 @@ when NativeReadCycleEnabled:
     assert not nativeMemoryWindow(operations, 3, -1).ready
     assert not default(NativeMemoryWindow).contains(-1)
     assert not default(NativeMemoryWindow).contains(32)
+    # A fused body may place both members above the old 31-site mask boundary.
+    var wide = default(array[int(NativeFusionFactLimit)-1, NativeOperation])
+    wide[31] = windowTransfer(124, false, 7, 0)
+    wide[32] = windowTransfer(124, false, 8, 1)
+    let highWindow = nativeMemoryWindow(wide, 33, 31)
+    assert highWindow.ready and highWindow.count == 2 and highWindow.span == 2
+    assert highWindow.contains(31) and highWindow.contains(32) and not highWindow.contains(30)
 
   proc checkWindowTransfers(opcode: byte, absolute: bool, scenario: int) =
     ## Preserve complete registers, bytes, dirty authority and receipts on success or first-site replay.

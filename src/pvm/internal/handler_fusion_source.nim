@@ -9,10 +9,11 @@ when declared(FlatPlan):
   type FusionSourceBlock = object
     ## A bounded copied original block; no program, frame, memory or callback borrow is retained.
     start, terminalPc: CodeAddress
-    first, span, bodyCount, guards: uint32
+    first, span, bodyCount: uint32
+    guards: uint64
     price: uint64
-    locations: array[NativeReadFactLimit, CodeAddress]
-    operations: array[int(NativeReadFactLimit)-1, NativeOperation]
+    locations: array[NativeFusionFactLimit, CodeAddress]
+    operations: array[int(NativeFusionFactLimit)-1, NativeOperation]
     terminal: NativeOperation
     targets: array[2, CodeAddress]
     targetValid: array[2, bool]
@@ -50,7 +51,7 @@ when declared(FlatPlan):
     let first = prefix+before
     var candidate = FusionSourceBlock(start: pc, first: first)
     var cursor = pc
-    for position in 0'u32..<NativeReadFactLimit:
+    for position in 0'u32..<NativeFusionFactLimit:
       # No metadata is materialized and no source-sized scratch is allocated during reconstruction.
       if candidate.span >= plan.admittedFacts-first: return false
       let decoded = instruction(plan.source, cursor)
@@ -102,7 +103,7 @@ when declared(FlatPlan):
         let index = int(candidate.bodyCount)
         if nativeMixedLoopStoreWidth(item.opcode) != 0 or
             nativeReadOpcode(nativeReadEncodingOpcode(item.opcode)):
-          candidate.guards = candidate.guards or (1'u32 shl candidate.bodyCount)
+          candidate.guards = candidate.guards or (1'u64 shl candidate.bodyCount)
         elif not supportedScalarOpcode(item.opcode):
           return false
         candidate.operations[index] = NativeOperation(opcode: item.opcode,

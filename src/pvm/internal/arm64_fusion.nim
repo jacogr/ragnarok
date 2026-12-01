@@ -267,7 +267,7 @@ when declared(ArmBlock):
     true
 
   proc armFusionIndirect(words: var ArmWords, fixes: var seq[ArmMemoryCycleFixup],
-      labels: var array[int(NativeReadFactLimit)+4, int], item: NativeFusionBlock,
+      labels: var array[int(NativeFusionFactLimit)+4, int], item: NativeFusionBlock,
       refusal, probe, found: int): int =
     ## Guard a checked cache tag before probing immutable source-authorized native entries.
     ## X0..X3/X17 are scratch; D17 retains the pre-write address across later bodies.
@@ -372,7 +372,9 @@ when declared(ArmBlock):
     var fixes = newSeqOfCap[ArmMemoryCycleFixup](count*12+(if useIndirect: 28 else: 12))
     if fixes.rawData == nil: return
     # Unpaid/body/indirect labels precede one disjoint finish label after the dynamic probe.
-    var labels = default(array[int(NativeReadFactLimit)+4, int])
+    var labels = default(array[int(NativeFusionFactLimit)+4, int])
+    # Undefined guard labels must refuse publication, never alias the prologue at word zero.
+    for index in 0..<labels.len: labels[index] = -1
     var table = -1
     var scratch = default(ArmReadSpan)
     scratch.body = newArmRegionBody()
@@ -474,7 +476,7 @@ when declared(ArmBlock):
     labels[unpaid] = words.len
     armFusionReturn(words, fixes, item.header, false, finish)
     for index in 0..<count:
-      if (item.guards and (1'u32 shl index)) != 0:
+      if (item.guards and (1'u64 shl index)) != 0:
         labels[index+1] = words.len
         armFusionReturn(words, fixes, item.header+uint32(index)+1, true, finish)
     labels[finish] = words.len

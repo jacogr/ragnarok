@@ -5,9 +5,10 @@
 ## Included beside the checked Read-cycle emitter so it can share its memory guards.
 
 when declared(X86Block):
-  type X86MixedLoopLabels = array[5+5*(int(NativeReadFactLimit)-1), int]
-    ## Fusion needs five fixed targets and at most five targets per body operation;
-    ## the paid-loop emitters use the same table with fewer fixed targets.
+  type X86MixedLoopLabels = array[256, int]
+    ## Shared byte-named fixups; fusion refuses before an independent access can exhaust labels.
+    ## Every target fits one byte. Fusion preflights helper allocation before advancing its cursor;
+    ## read/mixed bodies keep their smaller source horizon within the same bounded table.
 
   proc mixedLoopReadPointer(code: var X86Block, fixes: var seq[X86CycleFixup],
       labels: var X86MixedLoopLabels, width, refusal: byte, nextLabel: var byte) =

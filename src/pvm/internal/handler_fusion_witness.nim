@@ -41,7 +41,7 @@ when declared(FlatFrame):
       if scenario == 0: assert seen[4] == 1, "late hot source survives a full cold bucket"
       else: assert seen[1] == 1
 
-  proc witnessFlatFusionSourceLimit*(program: Program, accepted: bool) =
+  proc witnessFlatFusionSourceLimit*(program: Program, accepted: bool, bodies = 1'u32) =
     ## Bound original work, including folded noops; an oversized complete block leaves output intact.
     var admitted = prepareFlatPlan(program, GasCycleLimit(100000), defaultFlatLimits(), false)
     assert admitted.error == FlatError.None
@@ -50,8 +50,8 @@ when declared(FlatFrame):
     let before = source
     assert decodeFusionSource(plan, CodeAddress(0), source) == accepted
     if accepted:
-      # Both boundary fixtures have one real body operation and one branch terminal.
-      assert source.span == NativeReadFactLimit and source.bodyCount == 1
+      # Folded and dense fixtures share the full source bound but retain distinct physical counts.
+      assert source.span == NativeFusionFactLimit and source.bodyCount == bodies
     else:
       assert source == before
     assert plan.facts.len == 0 and plan.pricePcs.len == 0
@@ -113,7 +113,7 @@ when declared(FlatFrame):
         # Resolve genuine checked edges without using their results to choose the samples.
         var source = default(FlatSourceInterval)
         var summary = default(FlatSourceSummary)
-        assert flatSourceIntervalAt(control[], header, NativeReadFactLimit, source), "successor source interval"
+        assert flatSourceIntervalAt(control[], header, NativeFusionFactLimit, source), "successor source interval"
         assert flatWalkCompleteSource(control[], header, source, summary), "successor complete source"
         assert control[].handlers[int(summary.terminal)] == flatJump[40], "successor unresolved edge"
         assert flatJump[40](control[], summary.terminal) != flatStop, "successor checked edge"
@@ -212,8 +212,8 @@ when declared(FlatFrame):
         assert first != flatStop and second != flatStop
         var a, b = default(FlatSourceInterval)
         var aWalk, bWalk = default(FlatSourceSummary)
-        assert flatSourceIntervalAt(frame[], first, NativeReadFactLimit, a)
-        assert flatSourceIntervalAt(frame[], second, NativeReadFactLimit, b)
+        assert flatSourceIntervalAt(frame[], first, NativeFusionFactLimit, a)
+        assert flatSourceIntervalAt(frame[], second, NativeFusionFactLimit, b)
         assert flatWalkCompleteSource(frame[], first, a, aWalk)
         assert flatWalkCompleteSource(frame[], second, b, bWalk)
         if branch == 83: assert flatUnresolvedBranch[83](frame[], aWalk.terminal) == aWalk.terminal

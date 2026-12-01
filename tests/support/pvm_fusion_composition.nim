@@ -28,7 +28,8 @@ when NativeReadCycleEnabled and defined(pvmSharedAsyncWitness):
     assert loaded.error == ProgramError.None, "fusion fixture decoding"
     loaded.value
 
-  proc compositionGuest(branch: byte, host: bool, leading: int = 0): CompositionFixture =
+  proc compositionGuest(branch: byte, host: bool, leading: int = 0,
+      dense = false): CompositionFixture =
     ## Two separately priced source blocks retain a real halt/host successor outside the native graph.
     var code: seq[byte] = @[]
     var starts: seq[int] = @[]
@@ -43,8 +44,9 @@ when NativeReadCycleEnabled and defined(pvmSharedAsyncWitness):
       for value in bytes: code.add(value)
       for index in 0..<4: code.add(byte((delta shr (8*index)) and 255))
     for index in 0..<leading:
-      # Literal boundary controls count folded noops in the original source span, not the dense body.
-      emit([2'u8])
+      # Both folded and physical prefixes consume original source span before ADD and branch.
+      if dense: emit([100'u8, 0x22])
+      else: emit([2'u8])
     if branch == 88:
       # A folded leading source fact keeps the whole header ordinary while the ADD/branch pair combines.
       emit([2'u8])
@@ -93,10 +95,12 @@ when NativeReadCycleEnabled and defined(pvmSharedAsyncWitness):
   proc runFusionComposition*() =
     ## Both original arithmetic/branch predicates and both external exits share the actual scoped bridge.
     witnessFlatFusionSampling()
-    for leading in [30, 31]:
-      # ADD plus branch makes exactly 32 or 33 original instructions despite the same dense body.
+    for leading in [62, 63]:
+      # ADD plus branch makes exactly 64 or 65 original instructions.
       let fixture = compositionGuest(83, false, leading)
-      witnessFlatFusionSourceLimit(fixture.owner, leading == 30)
+      witnessFlatFusionSourceLimit(fixture.owner, leading == 62)
+      let physical = compositionGuest(83, false, leading, true)
+      witnessFlatFusionSourceLimit(physical.owner, leading == 62, uint32(leading+1))
     let runtime = newNativeRuntime()
     try:
       assert start(runtime)

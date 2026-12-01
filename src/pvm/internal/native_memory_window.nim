@@ -16,11 +16,12 @@ type
     Read, Write
   NativeMemoryWindow* = object
     ## A zero count means ordinary lowering. Successful geometry covers at least two memory sites.
-    first*, past*, count*: int ## Physical operation interval and number of selected memory sites.
-    baseLane*: int             ## A bounded guest lane, ignored for an absolute-address group.
-    displacement*, span*, members*: uint32 ## Wrapped minimum, true byte extent and physical-site bits.
+    first*, past*, count*: int   ## Physical operation interval and number of selected memory sites.
+    baseLane*: int               ## A bounded guest lane, ignored for an absolute-address group.
+    displacement*, span*: uint32 ## Wrapped minimum and complete true byte extent.
+    members*: uint64             ## Physical body sites, independent of the original folded span.
     kind*: NativeWindowKind
-    absolute*: bool            ## Absolute groups consume no live guest address register.
+    absolute*: bool              ## Absolute groups consume no live guest address register.
 
 func nativeWindowOpcode*(opcode: byte): byte {.inline.} =
   ## Normalize the existing absolute/relative register memory families, or return zero.
@@ -36,17 +37,18 @@ func ready*(window: NativeMemoryWindow): bool {.inline.} =
 
 func contains*(window: NativeMemoryWindow, index: int): bool {.inline.} =
   ## Empty or out-of-range coordinates select no operation before any bit shift.
-  if index < 0 or index >= int(NativeReadFactLimit)-1: return false
-  window.ready and (window.members and (1'u32 shl index)) != 0
+  if index < 0 or index >= int(NativeFusionFactLimit)-1: return false
+  window.ready and (window.members and (1'u64 shl index)) != 0
 
-func nativeMemoryWindow*(operations: array[int(NativeReadFactLimit)-1, NativeOperation],
+func nativeMemoryWindow*(operations: openArray[NativeOperation],
     count, first: int): NativeMemoryWindow =
   ## Find one bounded same-kind group from the supplied physical site. The completed source body
   ## owns every operand; this call borrows it without copying or retaining its storage. Signed
   ## widened displacement arithmetic proves extent/alignment before narrowing. A base-writing
   ## load can end a group, because every earlier address still consumed the original base.
   result = default(NativeMemoryWindow)
-  if count < 0 or count > operations.len or first < 0 or first >= count: return
+  if count < 0 or count > operations.len or count >= int(NativeFusionFactLimit) or first < 0 or
+      first >= count: return
   let initial = operations[first]
   let encoding = nativeWindowOpcode(initial.opcode)
   if encoding < 120 or encoding > 130: return
@@ -55,7 +57,7 @@ func nativeMemoryWindow*(operations: array[int(NativeReadFactLimit)-1, NativeOpe
   let base = int(initial.slots.bIndex)
   var minimum = high(int64)
   var maximum = low(int64)
-  var members = 0'u32
+  var members = 0'u64
   var taken = 0
   var past = first
   for index in first..<count:
@@ -76,7 +78,7 @@ func nativeMemoryWindow*(operations: array[int(NativeReadFactLimit)-1, NativeOpe
     if high-low > 4096: break
     minimum = low
     maximum = high
-    members = members or (1'u32 shl index)
+    members = members or (1'u64 shl index)
     inc taken
     past = index+1
     if not absolute and kind == NativeWindowKind.Read and int(op.slots.aIndex) == base:
@@ -85,7 +87,7 @@ func nativeMemoryWindow*(operations: array[int(NativeReadFactLimit)-1, NativeOpe
   if taken < 2: return
   for index in first..<past:
     # Every retained offset must fit ARM's scaled immediate, even for mixed access widths.
-    if (members and (1'u32 shl index)) == 0: continue
+    if (members and (1'u64 shl index)) == 0: continue
     let op = operations[index]
     let code = nativeWindowOpcode(op.opcode)
     if code < 120 or code > 130: return
