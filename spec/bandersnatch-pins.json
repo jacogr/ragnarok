@@ -9,10 +9,10 @@
   "sources": {
     "ark-vrf-jam": {
       "repository": "davxy/ark-vrf",
-      "commit": "439242a5bf3a142e720cb907fb39d134f1d09192",
-      "tree_sha256": "66671f7a4a2ede74f7a9911ce9761845b5384622b65c99c37eecfa9a7108c894",
+      "commit": "ae4b18f50e5a0b5a62fde4d7af9906a8f17e2cd2",
+      "tree_sha256": "879e353c3901f664bded8325a6118c1dc13c19a707b493f89bce83fbeabc4336",
       "path": "vendor/ark-vrf",
-      "tag": "v0.6.2"
+      "tag": "v0.7.0"
     },
     "spec-jam": {
       "repository": "davxy/bandersnatch-vrf-spec",
@@ -44,7 +44,7 @@
     "sha256": "1d7d27e4f5f3c6190989bea58803180d3e19f725a57069392a405ac78b233c7d",
     "provenance": "Specification public SRS derived from the Zcash Powers of Tau ceremony; 6145 G1 and 2 G2 points; no insecure seed-generated setup."
   },
-  "cargo_lock_sha256": "1e7c6fcb16eb08ee44bbeffdf9d770c774ece33f1f23215ea0add368e46fd940",
+  "cargo_lock_sha256": "3075f49da7e57c0f21cee12b1f1def4ef10b12c7f19f4736c97257b58f37a6cf",
   "official_jam": {
     "repository": "jam-conformance/jam-test-vectors",
     "commit": "a49f241a791f559d1502dc1b0b5328372995e375",
@@ -74,7 +74,7 @@
     "reference_tag": "draft-35",
     "reference_commit": "122f52fb63c6e8eb887aa7416f869aba5075519b",
     "reference_challenge_bytes": 16,
-    "reference_implementation_version": "0.6.2",
+    "reference_implementation_version": "0.7.0",
     "vector_generator_version": "0.5.3",
     "vector_generator_commit": "9ec593e98b69395e97680330e75b5235b48121f4",
     "reason": "Draft35 Thin v1 passes independent complete mathematical vectors, native Thin/ring/current JAM vectors, authored contextual/Safrole consumers and canonical/domain refusals. Literal RFC padding equivalence and published complete signed-trace parity are separately not claimed.",
@@ -127,5 +127,16 @@
       "vectors/historical/bandersnatch/jam-padding.json": "76dacb18d0ca8befff369e5c3e649e23030d09132d574f4ed0ce26daddd429c2"
     },
     "official_jam_commit": "d3c089c9a1d5352ad353626d7a2db8589f137b2a"
+  },
+  "draft37_reference": {
+    "repository": "davxy/bandersnatch-vrf-spec",
+    "commit": "f3a507f771df3a8cff2048df90f90837f1a3319f",
+    "tag": "draft-37",
+    "source_sha256": {
+      "specification.md": "52ed432a620af5c49b5b60cd7c99d093d02cb4be0ceeb971654cb414ba1fddbc",
+      "assets/vectors/bandersnatch_sha-512_ell2_ring.json": "feeca28951730f958dfa603450ae6b1b3900df4c4da13a6a851c3ba9f4cf5a56"
+    },
+    "equivalent_provider_fixture": "vendor/ark-vrf/data/vectors/bandersnatch_sha-512_ell2_ring.json",
+    "role": "Clarification and domain-2048 cross-check only. The GP0.8.1 Draft35 authority, domain selection and identity normalization remain unchanged."
   }
 }

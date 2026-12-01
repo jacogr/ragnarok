@@ -1,7 +1,7 @@
 {
   "environment": "RAGNAROK_JAM_FUZZER_FULL_EPOCH_CHECKPOINTS",
   "files": {
-    "jam-fuzzer-full-epoch-checkpoints.json": "fdd65dced6e22995ca6590b8db3bfbb8867501d6292dce5660c98257c82bd334"
+    "jam-fuzzer-full-epoch-checkpoints.json": "db96af6c2b8714d98e97de616180869875f5ca5b58b722855487a71997c351f5"
   },
   "target": "jam-fuzzer-full-epoch-checkpoints.json"
 }

@@ -1,9 +1,9 @@
 # Bandersnatch Thin v1 primitive contract
 
-The adopted Gray Paper `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d` cites
+The adopted Gray Paper v0.8.1 `b7044addaf48a09f235531f6188c5e7418bed410` cites
 **Draft 35**. The [qualification matrix](bandersnatch-thin-qualification.md)
 resolves its suite, transcripts, encodings and exact references. Production uses
-pristine ark-vrf 0.6.2 `439242a5bf3a142e720cb907fb39d134f1d09192`, its
+pristine ark-vrf 0.7.0 `ae4b18f50e5a0b5a62fde4d7af9906a8f17e2cd2`, its
 `bandersnatch` **v1** suite, and specification Draft 35
 `122f52fb63c6e8eb887aa7416f869aba5075519b`. Draft 35 identifies vector generator
 0.5.3 `9ec593e98b69395e97680330e75b5235b48121f4`. The chosen newer implementation
@@ -12,7 +12,9 @@ it was selected against vectors, not its version number.
 The [0.6.1 security qualification](ark-vrf-security-upgrade.md) records the later
 ring-batch verifier fix and the unchanged individual-proof ABI/profile. The
 [0.6.2 qualification](ark-vrf-062-qualification.md) covers the next safety update
-and both ring fixture domains.
+and both ring fixture domains. The [0.7.0 qualification](ark-vrf-070-qualification.md)
+records the key/I/O migration, single-pair nonce scope and separately pinned
+Draft 37 clarification evidence.
 
 ## Maintained ABI and policy
 

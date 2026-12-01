@@ -59,6 +59,7 @@ def build_native(fetch):
                 acquire(['cargo','fetch','--locked','--manifest-path',manifest], stdout=log, stderr=log)
             features = subprocess.check_output(['cargo','tree','--locked','--offline','--manifest-path',str(manifest),'-e','features'],text=True)
             assert 'test-vectors' not in features, 'Unsafe deterministic/non-ZK ring features must never build'
+            assert 'hedged-nonce' not in features, 'The qualified Thin profile retains deterministic nonces'
             assert 'secret-split' in features
             (LOGS / 'cargo-features.log').write_text(features)
             run(['cargo','fmt','--manifest-path',manifest,'--','--check'],log)

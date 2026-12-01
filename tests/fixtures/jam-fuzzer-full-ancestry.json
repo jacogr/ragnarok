@@ -4,7 +4,7 @@
   "transitions": 28,
   "initial_slot": 4,
   "initial_ancestry_slot": 3,
-  "full_guests_sha256": "89a8ed2ada9088a350cf982d4a755fc203ab16de4815831c189d3978d542e705",
+  "full_guests_sha256": "fcb8b113b10217b6c062263940caba26889c8af698d917702bf8439526f18339",
   "successor_roots": [
     "07c474e42df618331a39d8f819b8dfe063429cceea2b75a6194ce9dfc32829b8",
     "df7842538c5703096b10dd8fad1a48841c9934e63b75437d2e9113bddd679dbb",

@@ -1,7 +1,7 @@
 {
   "environment": "RAGNAROK_JAM_FUZZER_FULL_ANCESTRY",
   "files": {
-    "jam-fuzzer-full-ancestry.json": "5cf49f38bd324a56754c982ce7c4d506b971fb962ea58fc881dc47ceab733ab2"
+    "jam-fuzzer-full-ancestry.json": "26a6a96e863a14735fa2e8d855e35509b989c274c70fbee82df51cefcebc0237"
   },
   "target": "jam-fuzzer-full-ancestry.json"
 }

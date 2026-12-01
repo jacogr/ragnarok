@@ -4,7 +4,7 @@
   "transitions": 8,
   "accepted": 3,
   "refused": 5,
-  "full_guests_sha256": "89a8ed2ada9088a350cf982d4a755fc203ab16de4815831c189d3978d542e705",
+  "full_guests_sha256": "fcb8b113b10217b6c062263940caba26889c8af698d917702bf8439526f18339",
   "successor_roots": [
     [
       "9b9b78e715df3393b76b43944a8cb131d24dcf695e8dc85228c51a136a82242b",

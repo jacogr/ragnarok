@@ -1,7 +1,7 @@
 {
   "environment": "RAGNAROK_JAM_FUZZER_FULL_EPOCH_FORKS",
   "files": {
-    "jam-fuzzer-full-epoch-forks.json": "fb7bc8a10cf8bf8c492db05c5e52a506b147aea3a05875aa6daea9ef7f84b0a9"
+    "jam-fuzzer-full-epoch-forks.json": "6fe07be5a6819f6aa6aa9f8d01895aa023174964ede417a99c0bd4cc41071d95"
   },
   "target": "jam-fuzzer-full-epoch-forks.json"
 }

@@ -9,8 +9,8 @@
     637,
     637
   ],
-  "pending_fixture_sha256": "cd07b157673d4a71056f7ab8b2eded61967bf9668344d5e3894d91230fcb6209",
-  "full_guests_sha256": "89a8ed2ada9088a350cf982d4a755fc203ab16de4815831c189d3978d542e705",
+  "pending_fixture_sha256": "1badf1e600f5fcb0306e8bd058bd51ef44aa0f0dc2d08cd8b0883f6fb084721a",
+  "full_guests_sha256": "fcb8b113b10217b6c062263940caba26889c8af698d917702bf8439526f18339",
   "successor_roots": [
     [
       "e235eda18459975c860470d1d0628370f0e8e9cbbd6695e2c2d99f29a377da55",

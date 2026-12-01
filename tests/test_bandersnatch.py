@@ -77,6 +77,70 @@ def rejected(value):
     assert value.startswith('error:') and value!='error:7', value
 
 
+def authored_inputs(binary, query):
+    """Replay frozen primitive inputs with independent group members, without executing or regenerating STF results."""
+    from native_fixture_contracts import verify
+    from test_bandersnatch_thin_reference import G, IDENTITY, add, encode
+    from bandersnatch_thin_oracle import sign as reference_sign
+    verify()
+    points = []; point = IDENTITY
+    for _ in range(1023):
+        # Sequential public group addition supplies all fixture members independently of the provider.
+        point = add(point, G); points.append(encode(point))
+    observed = {}; files = roots = tickets = 0
+    for path in sorted((ROOT/'tests/fixtures').glob('jam-*-input.json')):
+        record = json.loads(path.read_text())
+        if 'bandersnatch_pins_sha256' not in record:
+            continue # Unrelated immutable inputs retain their own independent consumers.
+        capacity = record['capacity']; assert 1 <= capacity <= 1023
+        candidates = []
+        if 'commitments' in record:
+            # Variable Fuzz populations use either ascending or reversed public ordinal keys.
+            expected = record['commitments']; matched = set()
+            for population in range(6, capacity+1, 3):
+                for members in (b''.join(points[:population]), b''.join(reversed(points[:population]))):
+                    digest = hashlib.sha256(members).hexdigest()
+                    if digest in expected:
+                        candidates.append((members, expected[digest])); matched.add(digest)
+            assert matched == set(expected), path
+        else:
+            # Full fixtures declare repeated, distinct, reversed or offender-nulled membership explicitly.
+            population = record.get('population', capacity); assert 1 <= population <= capacity
+            if 'public_key' in record:
+                members = bytes.fromhex(record['public_key'])*capacity
+                assert hashlib.sha256(members).hexdigest() == record['ordered_public_keys_sha256']
+            else:
+                rows = points[:population]
+                if 'offender_indices' in record:
+                    rows = [bytes(32) if index in record['offender_indices'] else key
+                            for index,key in enumerate(rows)]
+                    assert sum(key == bytes(32) for key in rows) == record['null_records']
+                if 'population' in record:
+                    rows = list(reversed(rows))
+                members = b''.join(rows)
+                assert hashlib.sha256(members).hexdigest() == record['members_sha256'], path
+            candidates.append((members, record['commitment']))
+        for members, expected in candidates:
+            # Identical member/domain inputs share one observed root; every frozen witness must still match it.
+            identity = capacity, hashlib.sha256(members).hexdigest()
+            if identity not in observed:
+                observed[identity] = query(binary, 'R', capacity, members)
+            assert observed[identity] == expected, path
+            roots += 1
+        for ticket in record.get('tickets', []):
+            # Existing ZK proofs remain attributed inputs; independent Thin equations supply O and the exact score.
+            context = b'jam_ticket_seal'+bytes(32)+bytes([ticket['attempt']])
+            signature, score = reference_sign(ticket['secret'], context, b'')
+            proof = bytes.fromhex(ticket['proof'])
+            assert proof[:32] == signature[:32] and ticket['score'] == score.hex()
+            assert query(binary, 'W', capacity, bytes.fromhex(record['commitment']), proof, context, b'') == score.hex()
+            tickets += 1
+        files += 1
+    # Missing or substituted witnesses cannot turn a partial primitive replay into complete qualification.
+    assert (files, roots, len(observed), tickets) == (6, 8, 7, 20)
+    return dict(input_files=files, commitments=roots, distinct_commitments=len(observed), tickets=tickets)
+
+
 # Verify public vectors, owned lifetimes, context separation and independent official tiny/full JAM tickets.
 def suite(binary, query=query, failure_probe=None):
     assert query(binary,'O')=='ok'
@@ -103,6 +167,18 @@ def suite(binary, query=query, failure_probe=None):
         assert query(binary,'V',pk,expected,context,ad)==v['beta'][:64]
         rejected(query(binary,'V',pk,expected,context+b'!',ad))
         rejected(query(binary,'V',pk,expected,context,ad+b'!'))
+    from bandersnatch_thin_oracle import secret_from_seed, sign as reference_sign
+    from test_bandersnatch_thin_reference import G, encode, multiply
+    seeds = (bytes(32), bytes(range(32)), bytes([255])*32)
+    for seed in seeds:
+        # Independent A.3 derivation and full Thin equations bind seed/key migration and deterministic one-pair nonces.
+        scalar = secret_from_seed(seed)
+        public = encode(multiply(G, scalar))
+        context, additional = b'ark-vrf-upgrade-seed', b'one-application-pair'
+        signature, output = reference_sign(scalar, context, additional)
+        assert query(binary, 'D', seed) == public.hex()
+        assert query(binary, 'E', seed, context, additional) == signature.hex()
+        assert query(binary, 'V', public, signature, context, additional) == output.hex()
     # Draft 35 permits identity R. Construct a zero-nonce proof only with the public fixture secret.
     from test_bandersnatch_thin_reference import SUITE, G, IDENTITY, ORDER, encode, squeeze
     vector = thin[0]
@@ -175,8 +251,9 @@ def suite(binary, query=query, failure_probe=None):
     assert query(binary,'P',bytes(32)).startswith('error:')
     for n in (0,1,31,33):
         rejected(query(binary,'P',bytes(n)))
+        rejected(query(binary,'D',bytes(n)))
         rejected(query(binary,'V',bytes(n),bytes(96),b'',b''))
-    return {'thin_vectors':len(thin),'ring_vectors':len(rings),'backend_domain_2048_vectors':len(release_rings),'official_jam_tickets':official,'historical_profile':historical,
+    return {'thin_vectors':len(thin),'seed_vectors':len(seeds),'ring_vectors':len(rings),'backend_domain_2048_vectors':len(release_rings),'official_jam_tickets':official,'historical_profile':historical,'authored_inputs':authored_inputs(binary, query),
             'ownership':'passed','native_threads':4,'rounds_per_thread':32,'checked_failure':'passed'}
 
 

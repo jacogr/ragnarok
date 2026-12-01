@@ -132,16 +132,16 @@ proc main() {.raises.} =
     echo array[32, byte](failed.value)[0] # Checked failed-result selection must trap.
     return
   case a[0]
-  # Derivation/signing start only after canonical private scalar import.
-  of "P", "S":
-    let key = importScalar(bytes(a[1]))
+  # Scalar and seed derivation remain distinct typed paths into the same owned signing interface.
+  of "P", "S", "D", "E":
+    let key = if a[0] == "D" or a[0] == "E": importSecretSeed(bytes(a[1])) else: importScalar(bytes(a[1]))
     # No default secret exists.
     if key.error != BsError.None:
       echo "error:", ord(key.error)
       return
     defer: close(key.value)
     # Derive an owned public encoding.
-    if a[0] == "P":
+    if a[0] == "P" or a[0] == "D":
       output(publicKey(key.value))
     # Preserve distinct raw context/additional data.
     else:

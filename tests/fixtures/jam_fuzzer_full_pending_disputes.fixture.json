@@ -1,7 +1,7 @@
 {
   "environment": "RAGNAROK_JAM_FUZZER_FULL_PENDING_DISPUTES",
   "files": {
-    "jam-fuzzer-full-pending-disputes.json": "cd07b157673d4a71056f7ab8b2eded61967bf9668344d5e3894d91230fcb6209"
+    "jam-fuzzer-full-pending-disputes.json": "1badf1e600f5fcb0306e8bd058bd51ef44aa0f0dc2d08cd8b0883f6fb084721a"
   },
   "target": "jam-fuzzer-full-pending-disputes.json"
 }

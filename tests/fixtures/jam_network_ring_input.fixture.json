@@ -1,7 +1,7 @@
 {
   "environment": "RAGNAROK_JAM_NETWORK_RING_INPUT",
   "files": {
-    "jam-network-ring-input.json": "007f13b2318176224d8e8571513e047277050fe228341b5c473a0bb8e9fdbf3a"
+    "jam-network-ring-input.json": "89d7adefcab1b98843f5ad646d160a487435b8cbd50dd83381002d4d5692e133"
   },
   "target": "jam-network-ring-input.json"
 }

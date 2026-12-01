@@ -4,7 +4,7 @@
   "transitions": 24,
   "initial_slot": 6,
   "initial_ancestry_slot": 5,
-  "epoch_guests_sha256": "73974e2b5f910b259ac3cb8580bd0763a79f7c1198cdaf99d208d084d769cb27",
+  "epoch_guests_sha256": "c3f7d125657bf971eded8a93bfbaf828fd6b168586de99550f6d77cb37ae51ad",
   "successor_roots": [
     [
       "4f340980924679bb979c10fea5a0c9614936e2064c4a2285142815bfccf6c9e6",

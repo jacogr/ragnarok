@@ -129,3 +129,6 @@ not block independently authored current-schema end-to-end validation.
 The subsequent [ark-vrf 0.6.1 update](ark-vrf-security-upgrade.md) advances the
 implementation dependency for its ring-batch security fix without changing this
 Draft 35/v1 qualification or adopting the later reference ring-domain policy.
+
+The [ark-vrf 0.7.0 qualification](ark-vrf-070-qualification.md) retains this
+Draft 35 authority under GP0.8.1 and records the later Draft 37 cross-check.

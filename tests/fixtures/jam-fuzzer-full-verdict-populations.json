@@ -8,8 +8,8 @@
   "previous_quorum": 683,
   "parent_boundary_quorum": 683,
   "nonnull_wrong_quorum": 677,
-  "population_fixture_sha256": "89e4e24c6adbd59943edd339236b659d5c11964be5f1901a3f7c6f75a9303f51",
-  "verdict_fixture_sha256": "eb06f4129968171db60de56944eaf28334d88bec8347d37f8ad46585bba194d2",
+  "population_fixture_sha256": "d12b13eb8b2e6191e2430f30f7f1a06bd23ed331c3540b98f1ef0ad5b2ebf6d2",
+  "verdict_fixture_sha256": "31f028ac80672ef20236f440015f50fe992af051bcc36cd970ff87c0c4d8638d",
   "successor_roots": [
     [
       "7e6726288f762f87cc2daf50cf04967a900b8c7c69836978f5d8e50fbbe8f91d",
