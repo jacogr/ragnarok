@@ -2,8 +2,8 @@
 
 Authority is the unchanged GP 1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d
 reporting_assurance.tex lookup-anchor predicate and the pinned jam-conformance/jam-fuzzing
-3a488be18fe7b94aa1d35bd0d6f8981ec5bbefae fuzz-v1 Initialize ancestry schema.
-Initial records contain only E4 slots and 32-byte header hashes, at most24 records.
+dd4fae5957717eed3ff7113935597933b0b8d6ab fuzz-v1 Initialize ancestry schema.
+Initial records contain only E4 slots and 32-byte header hashes, at most 24 Tiny, 600 Fuzz or 14,400 Full records.
 The maintainer explicitly directed preserving GP checks and reporting missing
 root evidence locally rather than adding a fuzz-only exception.
 
@@ -60,3 +60,19 @@ transitions. Four lookups lose necessary membership/child evidence and fail
 locally without modifying the whole map or selected head. The three-header
 boundary control preserves the proof and reaches the real OccupiedCore consensus
 refusal instead. Expected retention outcomes and all maps precede execution.
+
+The 2026-12-01 conformance refresh enforces session-specific wire and backend caps.
+Retention budgets include the separate seed and permit 25/601/14401 records.
+Deterministic identity and slot sorting bounds initialization to O(n log n). Exact
+profile limits, cap-plus-one, truncation, byte quotas, duplicates and seed inclusion
+are covered by the native protocol, ancestry and target suites. Existing lookup-root
+evidence and fork publication rules remain in force. The upstream parameter table
+does not supersede the GP0.8.1 gas and Tiny/Fuzz decisions recorded in
+[release qualification](graypaper-0.8.1.md). Historical campaign reports remain
+historical and the unchanged minifuzz driver retains its separate qualification.
+
+The network readiness runner starts the actual application for Tiny, Fuzz and
+Full independently. Each profile must admit its exact ancestry cap and preserve
+the complete seed map, close over-cap, truncated and duplicate initialization
+sessions locally, then admit a fresh connection after every refusal. These are
+fixed transport and recovery witnesses, with no generated campaign claim.

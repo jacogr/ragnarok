@@ -6,6 +6,7 @@
 import std/[assertions, envvars, syncio]
 import ../../support/[fuzz_backend_context, accumulation_current_chain_context, current_consecutive_context]
 import ../../support/[fuzz_fork_context, fuzz_full_replay_context]
+import ../../support/[fuzz_ancestry_context, fuzz_protocol_context]
 import ../../../src/app/chain
 import ../../../src/app/fuzz/[target as fuzz_target, backend as fuzz_backend,
     rejection as fuzz_rejection]
@@ -35,8 +36,39 @@ proc main() {.raises.} =
         ChainPreset.Full: "full" else: "fuzz"
     let environment = FuzzEnvironment(enabled: true, spec: name, dataPath: "/tmp/fuzz-default",
         socketPath: "/tmp/fuzz-default/target.sock")
-    assert prepareFuzzTarget(environment, presetParameters(preset).value, policy.value.candidate,
-      ElementLimit(1000), ByteLimit(4194304)).error == FuzzTargetError.None
+    let prepared = prepareFuzzTarget(environment, presetParameters(preset).value,
+        policy.value.candidate,
+      ElementLimit(1000), ByteLimit(4194304))
+    assert prepared.error == FuzzTargetError.None
+    let wire = prepared.value.backend.wire
+    let maximum = if preset == ChainPreset.Tiny: 24 elif preset == ChainPreset.Fuzz: 600 else: 14400
+    let seed = ancestryHeader(HeaderSlot(maximum+1), FuzzHeaderHash(ancestryWord(255)),
+        PriorStateRoot(ancestryWord(17)))
+    let state = decodeFuzzMessage(@[5'u8, 0], wire).value.fuzzState.value
+    var members = newSeq[FuzzAncestor](maximum)
+    for index in 0..<members.len:
+      # Full-width unique hashes and ascending slots exercise the real startup/capture boundary.
+      var hash = default(array[32, byte])
+      hash[0] = byte(index and 255)
+      hash[1] = byte(index shr 8)
+      members[index] = FuzzAncestor(slot: HeaderSlot(index), hash: FuzzHeaderHash(hash))
+    var backend = initFuzzBackend(prepared.value.backend).value
+    assert backend.executeFuzz(fuzzInitialize(seed, state, members, wire)).error ==
+        FuzzBackendError.None
+    assert backend.fuzzBackendHeader.error == FuzzBackendError.None
+    assert backend.executeFuzz(fuzzGetState(seed, wire)).value.fuzzState.value.commitment.entries == 0
+    if preset == ChainPreset.Tiny:
+      # An owner decoded under wider caller policy cannot bypass the backend's trusted Tiny cap or publish a seed.
+      var wider = wire
+      wider.profile = FuzzProfile.Full
+      members.add(FuzzAncestor(slot: HeaderSlot(24), hash: FuzzHeaderHash(ancestryWord(254))))
+      var isolated = initFuzzBackend(prepared.value.backend).value
+      let refused = isolated.executeFuzz(fuzzInitialize(seed, state, members, wider))
+      assert refused.error == FuzzBackendError.AncestryFailure
+      assert refused.ancestryFailure == FuzzAncestryError.LimitExceeded
+      assert isolated.fuzzBackendHeader.error == FuzzBackendError.MissingSeed
+      assert isolated.executeFuzz(fuzzInitialize(seed, state, [], wire)).error ==
+          FuzzBackendError.None
   let supplied = fuzzBackendTestConfig()
   let environment = FuzzEnvironment(enabled: true, spec: "tiny", dataPath: "/tmp/private-fuzz",
       socketPath: "/tmp/private-fuzz/target.sock")

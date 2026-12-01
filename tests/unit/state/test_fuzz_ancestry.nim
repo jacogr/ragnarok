@@ -8,8 +8,64 @@ import ../../support/fuzz_ancestry_context
 import ../../../src/state/fuzz/[ancestry as fuzz_ancestry, protocol as fuzz_protocol]
 import ../../../src/codec/[bounded, header, assurances]
 
+proc profileBoundaries() =
+  ## Large reversed contexts witness bounded sorting, separate seed capacity and immutable prefix retention.
+  for profile in [FuzzProfile.Tiny, FuzzProfile.Fuzz, FuzzProfile.Full]:
+    # Literal ceilings remain independent of the production selector.
+    let maximum = case profile
+      of FuzzProfile.Tiny: 24
+      of FuzzProfile.Fuzz: 600
+      of FuzzProfile.Full: 14400
+    var limits = fuzzAncestryTestLimits()
+    limits.initialProfile = profile
+    limits.records = ElementLimit(maximum+1)
+    limits.bytes = ByteLimit(1048576)
+    let seed = ancestryHeader(HeaderSlot(maximum+1), FuzzHeaderHash(ancestryWord(255)),
+        PriorStateRoot(ancestryWord(17)))
+    var members = newSeq[FuzzAncestor](maximum)
+    for index in 0..<members.len:
+      # Unique little-endian words avoid the byte-sized fixture helper's repeated hashes above255.
+      var hash = default(array[32, byte])
+      hash[0] = byte(index and 255)
+      hash[1] = byte(index shr 8)
+      members[index] = FuzzAncestor(slot: HeaderSlot(index), hash: FuzzHeaderHash(hash))
+    let captured = captureFuzzAncestry(seed, members, limits)
+    assert captured.error == FuzzAncestryError.None
+    let context = captured.value
+    assert context.fuzzAncestryInfo.value.records == maximum+1
+    assert context.fuzzAncestryInfo.value.bytes == uint64((maximum+1)*36+297)
+    for index in 1..maximum:
+      # Input is oldest-first while the immutable context must expose every fact newest-first.
+      assert uint32(context.fuzzAncestorAt(FuzzAncestorIndex(index)).value.slot) == uint32(maximum-index)
+    var exact = limits
+    exact.bytes = ByteLimit((maximum+1)*36+297)
+    assert captureFuzzAncestry(seed, members, exact).error == FuzzAncestryError.None
+    exact.bytes = ByteLimit(uint64(exact.bytes)-1)
+    assert captureFuzzAncestry(seed, members, exact).error == FuzzAncestryError.LimitExceeded
+    exact = limits
+    exact.records = ElementLimit(maximum)
+    assert captureFuzzAncestry(seed, members, exact).error == FuzzAncestryError.LimitExceeded
+    members[0] = FuzzAncestor(slot: seed.headerInfo.value.unsigned.slot, hash: ancestryHash(seed))
+    assert captureFuzzAncestry(seed, members, exact).value.fuzzAncestryInfo.value.records == maximum
+    members[0] = members[maximum-1]
+    assert captureFuzzAncestry(seed, members, limits).error == FuzzAncestryError.ConflictingRecord
+    members[0].slot = HeaderSlot(maximum)
+    assert captureFuzzAncestry(seed, members, limits).error == FuzzAncestryError.ConflictingRecord
+    members[0].hash = FuzzHeaderHash(ancestryWord(254))
+    members[0].slot = members[maximum-1].slot
+    assert captureFuzzAncestry(seed, members, limits).error == FuzzAncestryError.ConflictingRecord
+    members.add(FuzzAncestor())
+    assert captureFuzzAncestry(seed, members, limits).error == FuzzAncestryError.LimitExceeded
+    let child = ancestryHeader(HeaderSlot(maximum+2), ancestryHash(seed), PriorStateRoot(
+        ancestryWord(18)))
+    let extended = extendFuzzAncestry(context, child, limits).value
+    assert extended.fuzzAncestryInfo.value.records == maximum+1
+    assert context.fuzzAncestorAt(FuzzAncestorIndex(maximum)).value.slot == HeaderSlot(0)
+    assert extended.fuzzAncestorAt(FuzzAncestorIndex(maximum)).value.slot == HeaderSlot(1)
+
 proc main() =
   ## Direct semantic witnesses cover exact budgets, sparse historical evidence and sibling restoration.
+  profileBoundaries()
   let missing = default(FuzzAncestryResult[FuzzAncestry])
   let absent = default(FuzzAncestry)
   assert missing.error == FuzzAncestryError.Uninitialized
@@ -70,6 +126,18 @@ proc main() =
       1), hash: olderHash)], @[FuzzAncestor(slot: HeaderSlot(2), hash: olderHash), FuzzAncestor(
           slot: HeaderSlot(2), hash: oldestHash)]]:
     assert captureFuzzAncestry(seed, facts, exact).error == FuzzAncestryError.ConflictingRecord
+  block refusalOrder:
+    # A prior invalid slot wins over a later duplicate; a duplicate at the current ordinal wins before its invalid slot.
+    let past = FuzzAncestor(slot: HeaderSlot(2), hash: olderHash)
+    let future = FuzzAncestor(slot: HeaderSlot(5), hash: olderHash)
+    assert captureFuzzAncestry(seed, @[future, past], exact).error == FuzzAncestryError.InvalidSlot
+    assert captureFuzzAncestry(seed, @[past, future], exact).error ==
+        FuzzAncestryError.ConflictingRecord
+    let unrelated = FuzzAncestor(slot: HeaderSlot(5), hash: FuzzHeaderHash(ancestryWord(99)))
+    assert captureFuzzAncestry(seed, @[unrelated, past, past], exact).error ==
+        FuzzAncestryError.InvalidSlot
+    assert captureFuzzAncestry(seed, @[past, past, unrelated], exact).error ==
+        FuzzAncestryError.ConflictingRecord
   assert captureFuzzAncestry(seed, @[FuzzAncestor(slot: HeaderSlot(3), hash: seedHash)],
       exact).error == FuzzAncestryError.InvalidSlot
   assert captureFuzzAncestry(seed, @[FuzzAncestor(slot: HeaderSlot(4), hash: olderHash)],

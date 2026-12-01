@@ -1,7 +1,7 @@
 # Pinned upstream minifuzz interoperability
 
 Scope: execute the unchanged minifuzz script from conformance commit
-`3a488be18fe7b94aa1d35bd0d6f8981ec5bbefae` against actual `serve-fuzz`
+`dd4fae5957717eed3ff7113935597933b0b8d6ab` against actual `serve-fuzz`
 with independently calculated whole-map traces under GP
 `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d`. GP, VRF, vectors, historical
 fixtures remain unchanged by this tooling layer. The selected minifuzz script is

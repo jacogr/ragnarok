@@ -27,6 +27,9 @@ def complete(report):
     cases = report.get('cases',{})
     if not CORPORA.tasks or not isinstance(cases,dict) or set(cases) != set(CORPORA.tasks) or not all(corpus_verified(row) for row in cases.values()):
         return False
+    if report.get('ancestry') != [dict(spec=spec, declared=count, refused=3, recovered=3)
+                                 for spec,count in (('tiny',24),('fuzz',600),('full',14400))]:
+        return False # Missing, partial or substituted profile evidence cannot qualify the wider schema.
     observed = report.get('socket',{})
     return (observed.get('passed') is True and observed.get('sessions') == 17
             and observed.get('completed_sessions') == 17 and observed.get('signed_imports') == 67
@@ -108,6 +111,37 @@ def socket_check(binary, folder):
                     process.kill(); process.wait(timeout=10) # Retire only this invocation's owned child.
 
 
+def ancestry_socket_checks(binary, folder):
+    """Start each production preset and require its exact ancestry cap plus session-local recovery controls."""
+    from nimony_fuzz_guests import exercise_ancestry
+    results = []
+    for spec in ('tiny', 'fuzz', 'full'):
+        # A fresh private directory and process keep trusted profile selection independent of peer input.
+        with tempfile.TemporaryDirectory(prefix='jam-ancestry-') as selected:
+            directory = Path(selected); endpoint = directory/'target.sock'
+            environment = {key:value for key,value in os.environ.items()
+                           if not key.startswith(('JAM_FUZZ','RAGNAROK_FUZZ_'))}
+            environment.update(JAM_FUZZ='1', JAM_FUZZ_SPEC=spec, JAM_FUZZ_DATA_PATH=str(directory/'data'),
+                               JAM_FUZZ_SOCK_PATH=str(endpoint), JAM_FUZZ_LOG_LEVEL='error')
+            with (folder/('ancestry-'+spec+'.log')).open('wb') as log:
+                process = subprocess.Popen([str(binary)], env=environment, stdout=log, stderr=log)
+                try:
+                    deadline = time.monotonic()+30
+                    while not endpoint.exists():
+                        # A missing listener cannot be replaced by a stale binary or a readiness timeout.
+                        assert process.poll() is None, spec+' ancestry target exited before readiness'
+                        assert time.monotonic() < deadline, spec+' ancestry startup deadline'
+                        time.sleep(0.01)
+                    results.append(exercise_ancestry(endpoint, spec))
+                    process.send_signal(signal.SIGTERM)
+                    assert process.wait(timeout=30) == 0 and not endpoint.exists()
+                finally:
+                    if process.poll() is None:
+                        # Failed controls retire their owned process before another profile is launched.
+                        process.kill(); process.wait(timeout=10)
+    return results
+
+
 def summary(report):
     """Report target readiness and live campaign status separately, including partial/failing invocations."""
     return ('# JAM Network fuzz target\n\nTarget readiness: '+report['status']+
@@ -140,6 +174,7 @@ def main():
         context = SimpleNamespace(compiler=compiler,checks=checks,report=report,crypto=crypto,bs=bs,quic=quic)
         prepare_peer(context)
         assert context.peer[0]['exit_code'] == 0, 'Native target build failed'
+        report['ancestry'] = ancestry_socket_checks(context.peer[1], BUILD)
         report['socket'] = socket_check(context.peer[1],BUILD)
         assert complete(report), 'Incomplete network target evidence'
         report['status'] = 'checks-passed'

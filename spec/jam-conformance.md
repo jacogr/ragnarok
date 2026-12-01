@@ -1,8 +1,8 @@
 # Pinned JAM conformance tooling
 
 The maintainer selected the latest main revision of
-[jam-conformance/jam-fuzzing](https://github.com/jam-conformance/jam-fuzzing) on2026-10-30:
-3a488be18fe7b94aa1d35bd0d6f8981ec5bbefae. The recorded gitlink and
+[jam-conformance/jam-fuzzing](https://github.com/jam-conformance/jam-fuzzing) on 2026-12-01.
+dd4fae5957717eed3ff7113935597933b0b8d6ab. The recorded gitlink and
 jam-conformance-pins.json bind that immutable revision, the fuzzer-v1 schema,
 protocol documentation, minifuzz self-test and CLI workflow/target management
 scripts. Selected upstream file SHA-256 identities are checked by Python discovery.
@@ -14,8 +14,11 @@ The selected workflow supports a prebuilt polkajam-fuzz through
 POLKAJAM_FUZZ_BIN; access to its source workspace is not a prerequisite.
 The live campaign engine is nevertheless a separate artifact and is not included
 in this source pin. The pin adds fixed GP0.8.0 forks/no-forks examples alongside GP0.7.0/0.7.2
-historical sessions. Minifuzz, fuzzer-v1 schema and selected CLI scripts are byte-identical
-to the previous pin. The obsolete upstream `.gitmodules`, crypto and PVM trace trees
+historical sessions. The refreshed schema and documentation admit ancestry up to the
+selected profile limit of 24 Tiny, 600 Fuzz or 14,400 Full records. Minifuzz remains
+byte-identical. The workflow refresh uses the current seed/trace CLI flags and
+canonical repository name. Selected CLI files have refreshed hashes. The obsolete upstream `.gitmodules`,
+crypto and PVM trace trees
 were removed; no nested repository is initialized. Pinning the tooling does not
 establish GP0.8 or current-gp-next campaign success (see [wire qualification](jam-fuzzer-wire.md)).
 Upstream requires a matching jam-types-py release when decoding published sessions;
@@ -52,4 +55,4 @@ For focused provisioning, run:
 This increment establishes the reproducible input for the planned JAM campaign
 target/CI integration. It does not add a campaign pass or a placeholder Fuzz job.
 This tooling layer changes no Gray Paper, VRF or historical fixture semantics.
-The separate lower stack layer upgrades protocol vectors; see [its qualification](vector-gp539-upgrade.md).
+Protocol vector qualification is recorded separately; see [its qualification](vector-gp539-upgrade.md).

@@ -8,7 +8,7 @@ import ./[fuzz_protocol_context, current_consecutive_context, accumulation_curre
 import ../../src/app/fuzz/backend as fuzz_backend
 import ../../src/state/fuzz/protocol as fuzz_protocol
 import ../../src/state/store
-import ../../src/codec/[bounded, header, block_codec]
+import ../../src/codec/[bounded, header, block_codec, natural]
 import ../../src/crypto/primitives
 
 proc fuzzBackendTestConfig*(): FuzzBackendConfig =
@@ -26,8 +26,9 @@ proc fuzzInitialize*(header: OwnedHeader, state: StateStoreSnapshot, ancestry: o
   let serialized = newFuzzState(state, limits).value.copyFuzzMessage(limits.bytes).value
   for index in 1..<serialized.len: wire.add(serialized[
       index]) # Replace only State's discriminant, retaining the rootless map.
-  assert ancestry.len <= 24
-  wire.add(byte(ancestry.len))
+  assert ancestry.len <= limits.profile.maxFuzzAncestors
+  let count = encode(JamNatural(uint64(ancestry.len)))
+  for index in 0..<count.len: wire.add(count.bytes[index]) # Large profiles need the canonical multi-byte natural.
   for member in ancestry:
     for shift in 0..<4: wire.add(byte((uint32(member.slot) shr (shift*8)) and 255))
     for octet in array[32, byte](member.hash): wire.add(octet) # Only hash/slot facts are supplied on the wire.
