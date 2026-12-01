@@ -300,7 +300,8 @@ when NativeReadCycleEnabled:
       for lane in 0..6:
         # Literal assignment and an aliased move contribute three independent references to each lane.
         blocks[lane] = NativeFusionBlock(header: uint32(lane*4), terminal: uint32(lane*4+3),
-          first: uint32(lane*3), span: 3, price: 3, targets: [outside, NativeEntryFailure],
+          first: uint32(lane*3), span: 3, price: 3,
+          targets: [(if lane < 6: uint32((lane+1)*4) else: outside), NativeEntryFailure],
           branch: NativeOperation(opcode: 40))
         blocks[lane].operations[0] = fusionLiteralOperation([51'u8, byte(lane), byte(42+lane)])
         blocks[lane].operations[1] = fusionLiteralOperation([100'u8, byte(lane*17)])
@@ -313,18 +314,22 @@ when NativeReadCycleEnabled:
         assert image.ready
         for entry in 0..6:
           # Each external entry loads both storage classes, commits only guest writes and preserves host state.
+          assert nativeFusionEntry(image, entry) and nativeFusionDispatchEntry(image, entry)
+          let count = uint64(7-entry)
           var registers = default(RegisterFile)
           for lane in 0..12:
             registers[lane] = RegisterValue(0x1234567800000000'u64+uint64(lane))
           let before = registers
           var context = NativeFusionContext(gas: 100, remaining: 100)
           let next = enterNativeFusion(image, entry, registers, context)
-          assert next == outside and context.gas == 97 and context.remaining == 97
+          assert next == outside and context.visits == count
+          assert context.gas == 100-count*3 and context.remaining == 100-count*3
           let receipt = nativeFusionExit(blocks, blocks[entry].header, next, 100, 100, context)
-          assert receipt.valid and receipt.attempted == 3 and receipt.paidHeader == 0
+          assert receipt.valid and receipt.attempted == uint32(count*3) and
+            receipt.paidHeader == 0 and receipt.lastToken == 7 and receipt.branches
           for lane in 0..12:
             assert uint64(registers[lane]) ==
-              (if lane == entry: uint64(42+lane) else: uint64(before[lane])), "weighted bank commit"
+              (if lane >= entry and lane <= 6: uint64(42+lane) else: uint64(before[lane])), "weighted bank commit"
 
   proc checkFusionConditionalMoves() =
     ## Exhaust every register alias, both predicates and full-width nonzero conditions on both ISAs.
