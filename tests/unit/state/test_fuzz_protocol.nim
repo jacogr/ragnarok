@@ -99,6 +99,43 @@ proc main() =
   assert decodeFuzzMessage(absentAncestry, limits).error == FuzzError.Truncated
   initialize[initialize.high] = 25
   assert decodeFuzzMessage(initialize, limits).error == FuzzError.LimitExceeded
+  for profile in [FuzzProfile.Tiny, FuzzProfile.Fuzz, FuzzProfile.Full]:
+    # Independent literal limits witness canonical multi-byte counts, exact frames and pre-allocation refusals.
+    let maximum = case profile
+      of FuzzProfile.Tiny: 24
+      of FuzzProfile.Fuzz: 600
+      of FuzzProfile.Full: 14400
+    var selected = limits
+    selected.profile = profile
+    selected.bytes = ByteLimit(1048576)
+    for count in [0, maximum, maximum+1]:
+      # The absent-marker header and empty map have the same fixed width under all three geometries.
+      var wire = newSeq[byte](299)
+      wire[0] = 1
+      let encoded = encode(JamNatural(uint64(count)))
+      for index in 0..<encoded.len: wire.add(encoded.bytes[index])
+      let prefix = wire.len
+      for index in 0..<count*36: wire.add(byte(index mod 251))
+      let decoded = decodeFuzzMessage(wire, selected)
+      if count <= maximum:
+        # Ownership retains the exact admitted payload and detached ancestry even for the Full boundary.
+        assert decoded.error == FuzzError.None
+        assert decoded.value.fuzzAncestors.value.len == count
+        assert decoded.value.copyFuzzMessage(selected.bytes).value == wire
+        let frame = decoded.value.encodeFuzzFrame(selected.bytes).value
+        assert fuzzFrameLength(frame.toOpenArray(0, 3), selected.bytes).value == wire.len
+        var short = selected
+        short.bytes = ByteLimit(wire.len-1)
+        assert decodeFuzzMessage(wire, short).error == FuzzError.LimitExceeded
+        if count > 0:
+          # A legal count with insufficient fixed-width records is truncation, independent of byte policy.
+          wire.setLen(wire.len-1)
+          assert decodeFuzzMessage(wire, selected).error == FuzzError.Truncated
+      else:
+        # The profile ceiling wins even when no record storage is available.
+        assert decoded.error == FuzzError.LimitExceeded
+        wire.setLen(prefix)
+        assert decodeFuzzMessage(wire, selected).error == FuzzError.LimitExceeded
   var body = newSeq[byte](305)
   body[0] = 3
   assert decodeFuzzMessage(body, limits).value.fuzzBlock.error == FuzzError.None

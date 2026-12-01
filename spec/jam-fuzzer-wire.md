@@ -1,7 +1,7 @@
 # Native JAM fuzzer-v1 wire boundary
 
 Authority is the pinned jam-conformance/jam-fuzzing commit
-3a488be18fe7b94aa1d35bd0d6f8981ec5bbefae, specifically
+dd4fae5957717eed3ff7113935597933b0b8d6ab, specifically
 fuzz-proto/fuzz-v1.asn and fuzz-proto/README.md. The Gray Paper remains the JAM
 protocol authority; the tooling pin does not establish exact GP compatibility.
 
@@ -12,7 +12,7 @@ versions and a compact UTF-8 name. Versions and unknown feature bits are
 preserved as declarations; negotiation and compatibility are session decisions.
 
 Initialize composes a schema-bound Header, compact KeyValue sequence and at
-most24 ancestry entries of E4 slot plus32-byte header identity. State has the
+most 24 Tiny, 600 Fuzz or 14,400 Full ancestry entries of E4 slot plus32-byte header identity. State has the
 same KeyValue sequence with no advertised root. Complete records are scanned
 before input-derived allocation, then captured through the ordinary complete
 StateStore with an independently recomputed opaque root. Duplicate keys,

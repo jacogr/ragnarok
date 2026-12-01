@@ -10,6 +10,7 @@ import ../../src/codec/[bounded, assurances, header, tickets]
 import ../../src/codec/work/digest as work_digest
 import ../../src/codec/state/[authorization as state_authorization, privileges as state_privileges]
 import ../../src/state/guarantors
+import ../../src/state/fuzz/protocol as fuzz_protocol
 import ../../src/state/report/[policy as report_policy, anchors as report_anchors]
 
 proc profileReplayConfig(cores, validators, slots, tickets, rotation, tail,
@@ -123,11 +124,13 @@ proc profileReplayConfig(cores, validators, slots, tickets, rotation, tail,
 
 proc fuzzFullReplayConfig*(): FuzzBackendConfig =
   ## Preserve the existing Full profile and every historical resource ceiling.
-  profileReplayConfig(341, 1023, 600, 16, 10, 500, 16450000000'u64)
+  result = profileReplayConfig(341, 1023, 600, 16, 10, 500, 16450000000'u64)
+  result.wire.profile = FuzzProfile.Full
 
 proc fuzzNetworkReplayConfig*(): FuzzBackendConfig =
   ## Issue215 geometry retains explicit finite host bounds; expected Parameters remain independently supplied.
   result = profileReplayConfig(85, 255, 60, 4, 5, 50, 875000000)
+  result.wire.profile = FuzzProfile.Fuzz
   result.candidate.reporting.reports.policy.refinementGas = RefinementGasLimit(1250000000)
   result.candidate.reporting.reports.anchors.lookupAge = LookupAge(600)
   result.candidate.reporting.reports.ancestors.headers = ElementLimit(601)

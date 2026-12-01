@@ -67,7 +67,8 @@ func ancestryFailure*[T](outcome: FuzzBackendResult[T]): FuzzAncestryError {.inl
 func ancestryLimits(config: FuzzBackendConfig): FuzzAncestryLimits =
   ## Share the exact configured report-context profile and retention budget.
   let policy = config.candidate.reporting.reports.ancestors
-  FuzzAncestryLimits(header: policy.header, records: policy.headers, bytes: policy.maxBytes)
+  FuzzAncestryLimits(initialProfile: config.wire.profile, header: policy.header,
+      records: policy.headers, bytes: policy.maxBytes)
 
 func refused[T](reason: FuzzBackendError): FuzzBackendResult[T] =
   ## Failed/default operations retain no successful reply or chain prefix.

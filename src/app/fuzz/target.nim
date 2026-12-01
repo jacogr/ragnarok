@@ -126,7 +126,10 @@ proc prepareFuzzTarget*(environment: FuzzEnvironment, parameters: Parameters,
   var state = genesisStoreLimits()
   state.writes = writes
   state.writeValueBytes = writeBytes
-  let wire = FuzzLimits(bytes: ByteLimit(16777216), text: ByteLimit(4096), state: state, frame: frame)
+  let profile = if environment.spec == "tiny": FuzzProfile.Tiny elif environment.spec ==
+      "fuzz": FuzzProfile.Fuzz else: FuzzProfile.Full
+  let wire = FuzzLimits(profile: profile, bytes: ByteLimit(16777216), text: ByteLimit(4096),
+      state: state, frame: frame)
   let backend = FuzzBackendConfig(parameters: selectedParameters, candidate: candidate, wire: wire,
       initialAncestry: true, forkStates: ElementLimit(8))
   if initFuzzBackend(backend).error != FuzzBackendError.None:

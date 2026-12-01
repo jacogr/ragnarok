@@ -100,13 +100,20 @@ class NetworkReadiness(unittest.TestCase):
         """Construct an explicit positive runner control, with independent corpus and socket evidence."""
         digest = json.loads(reference.FIXTURE.read_text())['expected_sha256']
         row = dict(passed=True,expected_sha256=digest,actual_sha256=digest,build={'exit_code':0},run={'exit_code':0})
-        return dict(cases={name:copy.deepcopy(row) for name in network.CORPORA.tasks},socket=dict(
+        return dict(ancestry=[dict(spec=spec, declared=count, refused=3, recovered=3)
+                             for spec,count in (('tiny',24),('fuzz',600),('full',14400))],
+            cases={name:copy.deepcopy(row) for name in network.CORPORA.tasks},socket=dict(
             passed=True,sessions=17,completed_sessions=17,signed_imports=67,completed_imports=67,
             consensus_rejections=67,expected_state_queries=171,complete_state_queries=171,isolated_reconnects=1,guest_siblings=3,retained_siblings=3))
 
     def test_missing_failed_partial_and_tampered_evidence(self):
         """Retain failure controls for missing native stages, whole-map mismatch and incomplete actual exchanges."""
         good = self.valid(); self.assertTrue(network.complete(good))
+        for field in ('declared','refused','recovered'):
+            # Every profile must complete its independent exact-cap and recovery controls.
+            for index in range(3):
+                altered = copy.deepcopy(good); altered['ancestry'][index][field] -= 1
+                self.assertFalse(network.complete(altered))
         for field in ('completed_imports','completed_sessions','complete_state_queries','consensus_rejections','isolated_reconnects','retained_siblings'):
             altered = copy.deepcopy(good); altered['socket'][field] -= 1
             self.assertFalse(network.complete(altered))

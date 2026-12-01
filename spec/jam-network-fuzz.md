@@ -2,8 +2,9 @@
 
 Authority: GP `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d`, with the explicit
 experimental preset proposed in https://github.com/jam-conformance/jam-fuzzing/issues/215.
-The conformance protocol remains pinned at `3a488be18fe7b94aa1d35bd0d6f8981ec5bbefae`.
-No dependency, historical fixture or protocol encoding pin changes are authorized here.
+The conformance protocol remains pinned at `dd4fae5957717eed3ff7113935597933b0b8d6ab`.
+The 2026-12-01 conformance source refresh widens only profile-specific ancestry.
+Historical fixture semantics and the GP0.8.1 gas decisions retain their separate qualification.
 
 Scope: accept `JAM_FUZZ_SPEC=fuzz`, require its complete Appendix B tuple, package
 central immutable chain presets and explicit host policy, independently calculate complete-map transitions, and
@@ -20,8 +21,9 @@ Completion checks: strict startup/profile refusal; independent before-launch blo
 and full maps at ordinary/skipped epoch boundaries and delayed population activation;
 real socket queries and import comparisons; packaging/runner failure and pending-engine
 controls. Preserve missing child-root evidence as a local refusal and all GP checks.
-The pinned Initialize ancestry encoding has at most24 records; lookup age600 does
-not authorize changing that wire limit or inventing missing headers.
+The refreshed Initialize schema permits600 Fuzz records under the trusted session
+profile. Retention also reserves the separate seed. Membership never invents
+missing headers or child-root evidence. See [ancestry qualification](jam-fuzzer-ancestry.md).
 
 ## Delivered readiness scope
 
