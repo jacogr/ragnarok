@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 ## Included private x86 fusion operand policy. One allocation spans the entire linked graph:
-## the six lanes with most static operand references occupy saved SysV GPRs, and the remaining used lanes occupy
-## XMM0..XMM6. SSE2 is part of the x86-64 baseline; no CPU feature probe is required.
+## the six lanes with most sample-weighted operand references occupy saved SysV GPRs.
+## Remaining used lanes occupy XMM0..XMM6. Existing bounded training observations estimate use
+## without new counters in guest execution. SSE2 is baseline; no CPU feature probe is required.
 ## Scalar and memory emitters keep their original scratch registers. R9/R11 retain gas/quota,
 ## XMM7 retains the visit count, XMM8 the indirect address, and XMM9 a proved memory-group
 ## pointer. Those private lanes cannot overlap guest storage. Every checked exit publishes written lanes.
@@ -15,66 +16,68 @@ when declared(X86Block):
     simd: array[13, uint8]
     written: uint32
 
-  func scoreX86FusionOperation(uses: var array[13, uint16], written: var uint32,
-      op: NativeOperation) =
-    ## Count the original operands, including memory bases and aliases, without executing guest work.
+  func scoreX86FusionOperation(uses: var array[13, uint64], written: var uint32,
+      op: NativeOperation, weight: uint64) =
+    ## Weight original operands, including bases and aliases, using copied cold observations only.
     let encoding = nativeReadEncodingOpcode(op.opcode)
     if nativeMixedLoopStoreWidth(op.opcode) != 0:
       # Stores consume their value and, for relative forms, their current address base.
-      inc uses[op.slots.aIndex]
-      if op.opcode >= 120: inc uses[op.slots.bIndex]
+      uses[op.slots.aIndex] += weight
+      if op.opcode >= 120: uses[op.slots.bIndex] += weight
     else:
       let destination = if nativeReadOpcode(encoding): op.slots.aIndex
         else: op.slots.destinationIndex
-      inc uses[destination]
+      uses[destination] += weight
       written = written or (1'u32 shl int(destination))
       if nativeReadOpcode(encoding):
         # Absolute reads have no guest address operand.
-        if encoding == op.opcode: inc uses[op.slots.bIndex]
+        if encoding == op.opcode: uses[op.slots.bIndex] += weight
       elif op.opcode in [20'u8, 51]:
         discard # Literal assignments have no guest input.
       elif op.opcode in {100'u8..110}:
-        inc uses[op.slots.aIndex]
+        uses[op.slots.aIndex] += weight
       elif op.opcode < 190:
-        inc uses[op.slots.bIndex]
+        uses[op.slots.bIndex] += weight
       else:
-        inc uses[op.slots.aIndex]
-        inc uses[op.slots.bIndex]
+        uses[op.slots.aIndex] += weight
+        uses[op.slots.bIndex] += weight
 
   func x86FusionAccess*(blocks: openArray[NativeFusionBlock]): X86FusionAccess =
     ## Share one bounded allocation across every external entry and internal edge.
     ## Empty or oversized inputs produce the empty policy. Invalid blocks do not influence
-    ## allocation and are independently rejected by the encoder.
+    ## allocation and are independently rejected by the encoder. Zero observations keep unit weight;
+    ## no sampled count grants execution authority or changes the live register/commit contract.
     result = default(X86FusionAccess)
     if blocks.len == 0 or blocks.len > NativeFusionBlockLimit: return
-    var uses = default(array[13, uint16])
+    var uses = default(array[13, uint64])
     for item in blocks:
       if not item.complete: continue
+      let weight = max(1'u64, uint64(item.samples))
       for index in 0..<int(item.terminal-item.header)-1:
-        scoreX86FusionOperation(uses, result.written, item.operations[index])
+        scoreX86FusionOperation(uses, result.written, item.operations[index], weight)
       if item.indirect:
         let branch = item.branch
         if branch.opcode == 50:
-          inc uses[branch.slots.aIndex]
+          uses[branch.slots.aIndex] += weight
         else:
-          inc uses[branch.slots.bIndex]
-          inc uses[branch.slots.aIndex]
+          uses[branch.slots.bIndex] += weight
+          uses[branch.slots.aIndex] += weight
           result.written = result.written or (1'u32 shl int(branch.slots.aIndex))
         continue
       if item.targets[0] == NativeEntryFailure: continue
       let branch = item.branch
       if branch.opcode == 80:
         # The linked load-and-jump writes its lane before entering its successor.
-        inc uses[branch.slots.aIndex]
+        uses[branch.slots.aIndex] += weight
         result.written = result.written or (1'u32 shl int(branch.slots.aIndex))
       elif item.targets[1] != NativeEntryFailure:
-        inc uses[branch.slots.aIndex]
-        if branch.opcode > 90: inc uses[branch.slots.bIndex]
+        uses[branch.slots.aIndex] += weight
+        if branch.opcode > 90: uses[branch.slots.bIndex] += weight
     var mask = 0'u32
     for position in 0..<X86ResidentHardware.len:
-      # At most 255 blocks of 64 operations, each with three references, fit a uint16 score.
+      # Even 255 blocks of 64 operations, three references each, with full uint32 hints fit uint64.
       var best = -1
-      var score = 0'u16
+      var score = 0'u64
       for slot in 0..12:
         if uses[slot] > score and (mask and (1'u32 shl slot)) == 0:
           best = slot
@@ -88,6 +91,14 @@ when declared(X86Block):
       if uses[slot] != 0 and result.bank.registers[slot] == 0:
         result.simd[slot] = next
         inc next
+
+  when defined(pvmSharedAsyncWitness):
+    func witnessX86FusionGprMask*(blocks: openArray[NativeFusionBlock]): uint32 =
+      ## Let literal native tests verify the actual weighted policy consumed by the emitter.
+      let access = x86FusionAccess(blocks)
+      result = 0
+      for slot in 0..12:
+        if access.bank.registers[slot] != 0: result = result or (1'u32 shl slot)
 
   proc readAccess(code: var X86Block, access: X86FusionAccess,
       slot: range[0..12], right: bool) =

@@ -300,6 +300,17 @@ when declared(FlatFrame):
             blocks.add(successor)
       inc index
 
+  func flatFusionSampleCount(probe: FlatFusionProbe, header: uint32): uint32 =
+    ## Recover the existing bounded observation count, including reserved successors outside the ranks.
+    ## Unknown headers retain zero. Cancellation can leave holes, so inspect the complete four-slot bucket.
+    if header >= NativeEntryLimit: return 0
+    let token = header+1
+    let start = (token*0x9e3779b9'u32) shr 22
+    for offset in 0'u32..3'u32:
+      let slot = int((start+offset) and 1023)
+      if probe.samples[slot].token == token: return probe.samples[slot].count
+    0'u32
+
   proc selectFlatFusion(f: FlatFrame, probe: FlatFusionProbe): seq[NativeFusionBlock] =
     ## Reuse ranks anchor the graph. In a full ranking, reserve one eighth of its slots
     ## to keep hot paths native through complete successors that sparse sampling can miss.
@@ -351,6 +362,10 @@ when declared(FlatFrame):
     if hasIndirect:
       # Static-only candidates need neither a temporary target map nor a scan of the original table.
       if not markFlatIndirectEntries(f, requested): return @[]
+    for index in 0..<requested.len:
+      # Carry a copied hint only after every refusal guard; source eligibility and ranking stay independent.
+      let header = requested[index].header
+      requested[index].samples = flatFusionSampleCount(probe, header)
     requested
 
   proc offerFlatFusion(f: FlatFrame, probe: FlatFusionProbe) =

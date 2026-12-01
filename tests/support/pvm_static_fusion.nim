@@ -12,6 +12,8 @@ import ../../src/pvm/internal/[dynamic_jump_cache, native_pipeline, native_fusio
 when NativeReadCycleEnabled and defined(pvmSharedAsyncWitness):
   import ./pvm_fusion_composition
   import ../../src/pvm/internal/handler_stream
+  when defined(pvmX86Jit):
+    import ../../src/pvm/internal/x86_jit
 
 proc checkRepeatedFusionReceipt() =
   ## Warm a paid path, then exercise the same key with incorrect live debits and
@@ -288,6 +290,41 @@ when NativeReadCycleEnabled:
     assert decoded.error == ProgramError.None
     NativeOperation(opcode: decoded.value.opcode, slots: instructionRegisters(decoded),
       immediate: uint64(decoded.value.x))
+
+  when defined(pvmX86Jit) and defined(pvmSharedAsyncWitness):
+    proc checkWeightedFusionRegisters() =
+      ## A sampled seventh lane displaces the sixth static tie while all entry/exit values stay exact.
+      ## Zero hints preserve unit weighting; maximal hints cannot wrap the aliased operand scores.
+      var blocks = default(array[7, NativeFusionBlock])
+      let outside = NativeEntryLimit-1
+      for lane in 0..6:
+        # Literal assignment and an aliased move contribute three independent references to each lane.
+        blocks[lane] = NativeFusionBlock(header: uint32(lane*4), terminal: uint32(lane*4+3),
+          first: uint32(lane*3), span: 3, price: 3, targets: [outside, NativeEntryFailure],
+          branch: NativeOperation(opcode: 40))
+        blocks[lane].operations[0] = fusionLiteralOperation([51'u8, byte(lane), byte(42+lane)])
+        blocks[lane].operations[1] = fusionLiteralOperation([100'u8, byte(lane*17)])
+      for observations in [0'u32, 100, 0x55555556'u32, high(uint32)]:
+        # Three refs times 0x55555556 wrap below unit weights in a 32-bit score.
+        blocks[6].samples = observations
+        let expected = if observations == 0: 0x3f'u32 else: 0x5f'u32
+        assert witnessX86FusionGprMask(blocks) == expected, "sample-weighted GPR selection"
+        let image = lowerNativeFusion(blocks)
+        assert image.ready
+        for entry in 0..6:
+          # Each external entry loads both storage classes, commits only guest writes and preserves host state.
+          var registers = default(RegisterFile)
+          for lane in 0..12:
+            registers[lane] = RegisterValue(0x1234567800000000'u64+uint64(lane))
+          let before = registers
+          var context = NativeFusionContext(gas: 100, remaining: 100)
+          let next = enterNativeFusion(image, entry, registers, context)
+          assert next == outside and context.gas == 97 and context.remaining == 97
+          let receipt = nativeFusionExit(blocks, blocks[entry].header, next, 100, 100, context)
+          assert receipt.valid and receipt.attempted == 3 and receipt.paidHeader == 0
+          for lane in 0..12:
+            assert uint64(registers[lane]) ==
+              (if lane == entry: uint64(42+lane) else: uint64(before[lane])), "weighted bank commit"
 
   proc checkFusionConditionalMoves() =
     ## Exhaust every register alias, both predicates and full-width nonzero conditions on both ISAs.
@@ -1385,6 +1422,7 @@ proc runStaticFusion*() =
   checkTwoWayFusionReceipts(215640, 78017, 171, 0x040304030002c236'u64)
   checkLongFusionReceipts()
   when NativeReadCycleEnabled:
+    when defined(pvmX86Jit) and defined(pvmSharedAsyncWitness): checkWeightedFusionRegisters()
     checkScalarFusionCycles()
     block:
       # Qualify ordinary scalar fusion on a fresh runtime with no competing resident owners.

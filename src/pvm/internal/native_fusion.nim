@@ -76,6 +76,7 @@ type
     guards*: uint64 ## Only these body nodes can be returned as paid refusals.
     cycleNext*, cycleSize*: uint8 ## Certified simple scalar SCC; zero retains ordered path receipts.
     indirectEntry*: bool ## Cold proof that this header belongs to the original admitted jump table.
+    samples*: uint32 ## Cold header observations for lowering only; zero retains unit weight, never proof authority.
   NativeFusionContext* = object
     ## Call-local descriptors and ledger precede a fixed byte log and its returned count.
     ## Each native entry overwrites only its used prefix; unused bytes have no receipt authority.
