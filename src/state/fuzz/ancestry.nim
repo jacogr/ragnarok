@@ -1,7 +1,18 @@
 # Copyright (c) 2026 Ragnarök contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-## Fuzzer initial hash/slot facts remain distinct from actual child-header lookup-root evidence and production ancestry.
+## Fuzzer-only ancestry owns acyclic immutable branch snapshots. Default owners are invalid,
+## and copies share private immutable facts without exporting mutable sequence storage.
+## Initial membership supplies hash/slot seed assumptions, independent of production ancestry
+## certificates. Only captured actual child headers can provide lookup-root evidence.
+##
+## Trusted session profiles cap initial declarations at 24 Tiny, 600 Fuzz or 14,400 Full
+## records. Retention separately budgets the seed, membership metadata and known-header bytes.
+## Private deterministic sorting bounds initial validation to O(n log n), while original
+## ordinals preserve first-refusal order. Allocation/sort refusal publishes no context.
+## Extensions create a newest-first prefix under the same retention budgets, preserving the
+## previous branch and every sibling. Header capture validates structure and exact identity,
+## while authentication and production adoption remain responsibilities of the caller.
 
 import std/[assertions, algorithm]
 import ./protocol as fuzz_protocol
