@@ -28,7 +28,7 @@ jobs:
       PVM_CI_ARCH: ${{ matrix.platform.arch }}
       PVM_BASE_REVISION: 7fc61268426c7f2c00bfe00ae4feedc46e9d5c3a
       PVM_LOWER_REVISION: dfaf597f706b584e90ea404df4bba6dc156c886b
-      PVM_TARGET_REVISION: f25b48bd1d98fe8d37f421ceb47546737d26639b
+      PVM_TARGET_REVISION: 65c6582b6ea1c18bfaf60ae323f0bb0f6d5948cb
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
