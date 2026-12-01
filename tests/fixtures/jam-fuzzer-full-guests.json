@@ -3,9 +3,9 @@
   "chains": 3,
   "transitions": 12,
   "sibling_imports": 3,
-  "full_profile_sha256": "7c07f0a65d2f66e7280ef9d7bb11ab3e77b97fa2cdd209a6bda01259a1c9e56e",
+  "full_profile_sha256": "a72d4642d1efe5cdeae0bd5d312e6a5bb61935686ce279ed532ddb18a46d60e5",
   "guest_reference_sha256": "73feff5723d3c296815c490812f1cb1f3600ced6021329364b5ecf5bad93d665",
-  "ring_input_sha256": "b50c99def69e148c3c00b7ed7b44d476a62287ab9fac26ad0b2a92943b1da83f",
+  "ring_input_sha256": "49143110dab61b6768b570a2f688b1e9282ed68bd73cb60929e31d35ccda9533",
   "successor_roots": [
     [
       "a895482dca6171dc540e4eba7977efdd92983c3d5165799cf89146b3900350af",

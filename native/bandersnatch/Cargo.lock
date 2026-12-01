@@ -178,7 +178,7 @@ dependencies = [
 
 [[package]]
 name = "ark-vrf"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "ark-bls12-381",
  "ark-ec",
@@ -187,7 +187,7 @@ dependencies = [
  "ark-serialize",
  "ark-std",
  "digest",
- "rand",
+ "getrandom_or_panic",
  "sha2",
  "w3f-ring-proof",
  "zeroize",

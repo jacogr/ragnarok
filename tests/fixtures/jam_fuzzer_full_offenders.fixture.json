@@ -1,7 +1,7 @@
 {
   "environment": "RAGNAROK_JAM_FUZZER_FULL_OFFENDERS",
   "files": {
-    "jam-fuzzer-full-offenders.json": "fb8d55a122197a83b6cffc1921b36b8105fe912ae6e1d41403a9e16f468d12ec"
+    "jam-fuzzer-full-offenders.json": "2104155232f417b7c24a8fec86746cc53ed88a5283b1bbbbe811d983f52adc86"
   },
   "target": "jam-fuzzer-full-offenders.json"
 }

@@ -1,7 +1,7 @@
 {
   "environment": "RAGNAROK_JAM_FULL_EPOCH_RING_INPUT",
   "files": {
-    "jam-full-epoch-ring-input.json": "2e16decc4dd1072c6bc0e99d848d0c8af18bd95a212b3c0d90bd0074db46fc1b"
+    "jam-full-epoch-ring-input.json": "294687ad54e07bb056fb71ddd31b735159576097763a51a657dd3d96b4262039"
   },
   "target": "jam-full-epoch-ring-input.json"
 }

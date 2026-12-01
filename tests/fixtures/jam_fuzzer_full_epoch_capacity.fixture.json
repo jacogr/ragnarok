@@ -1,7 +1,7 @@
 {
   "environment": "RAGNAROK_JAM_FUZZER_FULL_EPOCH_CAPACITY",
   "files": {
-    "jam-fuzzer-full-epoch-capacity.json": "01142285b3f963ef308ae63030d0faa78a23594fa9315244bf4b8ed6368a84b8"
+    "jam-fuzzer-full-epoch-capacity.json": "569dd2b3197a845fff522165848907c9e2508961ea6f91074a012a1603211e2a"
   },
   "target": "jam-fuzzer-full-epoch-capacity.json"
 }

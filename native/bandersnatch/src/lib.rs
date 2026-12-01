@@ -6,6 +6,9 @@
 //!
 //! Exposes bs_* C ABI functions for owned keys/setups, signing, verification and ring
 //! commitments; Rust allocations remain behind opaque handles.
+//! Each Thin or Ring call supplies exactly one application IoPair, derived from raw context bytes.
+//! Thin adds its own (G,Y) pair internally. A future multi-I/O API needs separate nonce/key-reuse
+//! qualification across provider versions; the current ABI cannot accept caller-chosen input points.
 mod primitives;
 
 use ark_vrf::{
@@ -88,12 +91,12 @@ unsafe fn publish<T: CanonicalSerialize>(value: &T, output: *mut u8, width: usiz
     Ok(())
 }
 /// Borrow a live immutable bridge key; native callers must not forge, race destruction or reuse freed handles.
-unsafe fn key<'a>(handle: *const c_void) -> Result<&'a bs::Secret, u32> {
+unsafe fn key<'a>(handle: *const c_void) -> Result<&'a bs::SecretKey, u32> {
     // Defaults cannot act as an all-zero secret scalar.
     if handle.is_null() {
         return Err(3);
     }
-    Ok(unsafe { &*handle.cast::<bs::Secret>() })
+    Ok(unsafe { &*handle.cast::<bs::SecretKey>() })
 }
 /// Borrow one live ring owner; params are immutable and may be shared only while their owner remains alive.
 unsafe fn setup<'a>(handle: *const c_void) -> Result<&'a Setup, u32> {
@@ -108,7 +111,7 @@ fn input(data: &[u8]) -> Result<bs::Input, u32> {
     bs::Input::new(data).map_err(|_| 2u32)
 }
 /// Decode a bounded ordered ring; guard backend truncation before indexing/proving.
-fn ring(data: &[u8], owner: &Setup) -> Result<Vec<bs::Public>, u32> {
+fn ring(data: &[u8], owner: &Setup) -> Result<Vec<bs::PublicKey>, u32> {
     // Require complete points and at least one member within the explicitly requested capacity.
     if data.is_empty() || data.len() % 32 != 0 || data.len() / 32 > owner.requested {
         return Err(1);
@@ -116,8 +119,8 @@ fn ring(data: &[u8], owner: &Setup) -> Result<Vec<bs::Public>, u32> {
     let mut points = Vec::new();
     // Invalid-member substitution is native-language policy, not an implicit Rust rewrite.
     for encoded in data.chunks_exact(32) {
-        let public: bs::Public = decode(encoded)?;
-        // Checked Public decoding rejects identity; normalization never substitutes that valid curve point.
+        let public: bs::PublicKey = decode(encoded)?;
+        // Checked PublicKey decoding rejects identity; normalization never substitutes that valid curve point.
         points.push(public);
     }
     Ok(points)
@@ -130,9 +133,9 @@ pub unsafe extern "C" fn bs_key_new(data: *const u8, len: usize, out: *mut *mut 
         if len != 32 || out.is_null() {
             return Err(1);
         }
-        let secret: bs::Secret = decode(unsafe { bytes(data, len)? })?;
+        let secret: bs::SecretKey = decode(unsafe { bytes(data, len)? })?;
         // Explicit zero-scalar rejection prevents an identity signing key in this research owner API.
-        if *secret.scalar() == bs::ScalarField::from(0u64) {
+        if *secret.scalar().expose_secret() == bs::ScalarField::from(0u64) {
             return Err(2);
         }
         unsafe {
@@ -155,7 +158,7 @@ pub unsafe extern "C" fn bs_key_from_seed(
         }
         let mut seed = Zeroizing::new([0u8; 32]);
         seed.copy_from_slice(unsafe { bytes(data, len)? });
-        let secret = bs::Secret::from_seed(*seed);
+        let secret = bs::SecretKey::from_seed(*seed);
         unsafe {
             *out = Box::into_raw(Box::new(secret)).cast();
         }
@@ -165,17 +168,17 @@ pub unsafe extern "C" fn bs_key_from_seed(
 /// Release one native key owner; aliases become invalid and must never be used or released afterwards.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bs_key_free(handle: *mut c_void) {
-    // Nil releases are harmless; valid Secret::drop explicitly zeroizes its scalar.
+    // Nil releases are harmless; SecretKey drops its zeroizing scalar.
     if !handle.is_null() {
         unsafe {
-            drop(Box::from_raw(handle.cast::<bs::Secret>()));
+            drop(Box::from_raw(handle.cast::<bs::SecretKey>()));
         }
     }
 }
 /// Derive canonical owned public bytes without exposing the backend's mutable key fields.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bs_public(handle: *const c_void, out: *mut u8) -> u32 {
-    guard(|| unsafe { publish(&key(handle)?.public(), out, 32) })
+    guard(|| unsafe { publish(&key(handle)?.public_key(), out, 32) })
 }
 /// Sign raw context and separate additional data into the Thin output||R||s 96-byte wire value.
 #[unsafe(no_mangle)]
@@ -192,7 +195,7 @@ pub unsafe extern "C" fn bs_sign(
         let i = input(unsafe { bytes(data, len)? })?;
         let o = secret.output(i);
         let proof = secret.prove_thin(
-            ark_vrf::VrfIo {
+            ark_vrf::IoPair {
                 input: i,
                 output: o,
             },
@@ -218,11 +221,11 @@ pub unsafe extern "C" fn bs_verify(
         if sig_len != 96 || out.is_null() {
             return Err(1);
         }
-        let public: bs::Public = decode(unsafe { bytes(pk, 32)? })?;
+        let public: bs::PublicKey = decode(unsafe { bytes(pk, 32)? })?;
         let (o, proof): (bs::Output, bs::ThinProof) = decode(unsafe { bytes(sig, sig_len)? })?;
         public
             .verify_thin(
-                ark_vrf::VrfIo {
+                ark_vrf::IoPair {
                     input: input(unsafe { bytes(data, len)? })?,
                     output: o,
                 },
@@ -310,7 +313,7 @@ pub unsafe extern "C" fn bs_ring_sign(
         let secret = unsafe { key(secret)? };
         let points = ring(unsafe { bytes(pks, pks_len)? }, owner)?;
         // The backend can wrap/truncate indices; the adapter rejects invalid membership before proving.
-        if index >= points.len() || points[index] != secret.public() {
+        if index >= points.len() || points[index] != secret.public_key() {
             return Err(1);
         }
         let prover_key = owner.params.prover_key(&points).map_err(|_| 2u32)?;
@@ -318,7 +321,7 @@ pub unsafe extern "C" fn bs_ring_sign(
         let i = input(unsafe { bytes(data, len)? })?;
         let o = secret.output(i);
         let proof = bs::RingProof::prove(
-            ark_vrf::VrfIo {
+            ark_vrf::IoPair {
                 input: i,
                 output: o,
             },
@@ -356,7 +359,7 @@ pub unsafe extern "C" fn bs_ring_verify(
             .ring_verifier(owner.params.verifier_key_from_commitment(root));
         proof
             .verify(
-                ark_vrf::VrfIo {
+                ark_vrf::IoPair {
                     input: input(unsafe { bytes(data, len)? })?,
                     output: o,
                 },
@@ -381,7 +384,7 @@ pub unsafe extern "C" fn bs_validate_public(pk: *const u8, len: usize) -> u32 {
             return Err(1);
         }
         // Preserve identity as a valid subgroup point, never silently substitute it as padding.
-        // Actual signing/ring verification decodes Public and rejects identity separately.
+        // Actual signing/ring verification decodes PublicKey and rejects identity separately.
         let _: bs::AffinePoint = decode(unsafe { bytes(pk, len)? })?;
         Ok(())
     })
@@ -438,8 +441,8 @@ mod tests {
     /// Additional data binds the Thin proof while leaving the VRF output unchanged.
     #[test]
     fn additional_data_separates_proofs() {
-        let secret = bs::Secret::from_scalar(bs::ScalarField::from(7u64));
-        let io = secret.vrf_io(bs::Input::new(b"ragnarok-nonce-regression").unwrap());
+        let secret = bs::SecretKey::from_scalar(bs::ScalarField::from(7u64));
+        let io = secret.io_pair(bs::Input::new(b"ragnarok-nonce-regression").unwrap());
         let first = secret.prove_thin(io, b"first-additional-data");
         let second = secret.prove_thin(io, b"second-additional-data");
         let mut first_bytes = Vec::new();
@@ -449,13 +452,13 @@ mod tests {
         assert_ne!(first_bytes, second_bytes);
         assert!(
             secret
-                .public()
+                .public_key()
                 .verify_thin(io, b"second-additional-data", &first)
                 .is_err()
         );
         assert!(
             secret
-                .public()
+                .public_key()
                 .verify_thin(io, b"first-additional-data", &first)
                 .is_ok()
         );
@@ -465,12 +468,15 @@ mod tests {
     /// Large contextual signatures succeed through the exact ABI; excess inputs leave every output untouched.
     #[test]
     fn bounded_large_additional_data() {
-        let secret = bs::Secret::from_scalar(bs::ScalarField::from(7u64));
-        let handle = (&secret as *const bs::Secret).cast();
+        let secret = bs::SecretKey::from_scalar(bs::ScalarField::from(7u64));
+        let handle = (&secret as *const bs::SecretKey).cast();
         let context = b"ragnarok-large-header-regression";
         let additional = vec![0x5au8; MAX_INPUT_BYTES + 1];
         let mut public = Vec::new();
-        secret.public().serialize_compressed(&mut public).unwrap();
+        secret
+            .public_key()
+            .serialize_compressed(&mut public)
+            .unwrap();
         // Exercise the reproduced full epoch sizes, combined marker envelope, and exact primitive ceiling.
         for length in [65547usize, 65739, 118276, MAX_INPUT_BYTES] {
             let mut signature = [0xa5u8; 96];
@@ -565,6 +571,6 @@ mod tests {
     fn rejects_suffix() {
         let mut scalar = [0u8; 33];
         scalar[0] = 1;
-        assert!(decode::<bs::Secret>(&scalar).is_err());
+        assert!(decode::<bs::SecretKey>(&scalar).is_err());
     }
 }

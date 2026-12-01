@@ -1,7 +1,7 @@
 {
   "environment": "RAGNAROK_JAM_FUZZER_FULL_SEALING",
   "files": {
-    "jam-fuzzer-full-sealing.json": "891b04c3d4ec499c44a47ee5c49581f4e494f3762793eb4b96962f2e29e4ec0b"
+    "jam-fuzzer-full-sealing.json": "1e2cbd59f966ef7cae7772c9f29c5d81208c3a28d07f03d79c989f89f15d35be"
   },
   "target": "jam-fuzzer-full-sealing.json"
 }

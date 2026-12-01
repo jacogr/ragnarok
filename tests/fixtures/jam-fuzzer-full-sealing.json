@@ -4,7 +4,7 @@
   "transitions": 26,
   "accepted": 22,
   "refused": 4,
-  "contest_fixture_sha256": "69f9f6b4671de476e672fc297eb6a50dc5e22304452ffeb4e797a5d7ebc603c5",
+  "contest_fixture_sha256": "dc60091ae3f6640ebabf6e9fdafceda9af4102c75e9d56d391eb17bb8a37ca0b",
   "successor_roots": [
     [
       "31882cf562a3cfba086909a6b663f8cfd98f37819fa39444a3ff01c6de1e6ae3",
