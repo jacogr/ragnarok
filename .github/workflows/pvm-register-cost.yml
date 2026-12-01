@@ -1,0 +1,100 @@
+# Copyright (c) 2026 Ragnarök contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Private immutable-head qualification. Normal clocks and exact-image profiles stay separate.
+name: PVM observed x86 register qualification
+"on":
+  push:
+    branches: [codex/ci-pvm-register-cost]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    name: Observed registers (${{ matrix.platform.arch }})
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - arch: x86_64
+            native: x86
+            runner: ubuntu-26.04
+          - arch: arm64
+            native: arm
+            runner: ubuntu-26.04-arm
+    env:
+      PVM_CI_SYSTEM: Linux
+      PVM_CI_ARCH: ${{ matrix.platform.arch }}
+      PVM_BASE_REVISION: 7fc61268426c7f2c00bfe00ae4feedc46e9d5c3a
+      PVM_LOWER_REVISION: dfaf597f706b584e90ea404df4bba6dc156c886b
+      PVM_TARGET_REVISION: f25b48bd1d98fe8d37f421ceb47546737d26639b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Retain the immutable controller and select the feature head
+        run: |
+          mkdir -p build
+          git rev-parse HEAD > build/pvm-register-cost-controller.txt
+          cp -R experiments/pvm-register-cost build/pvm-register-cost-controller
+          git fetch --depth 16 origin "$PVM_TARGET_REVISION"
+          git checkout --detach "$PVM_TARGET_REVISION"
+          test "$(git rev-parse HEAD)" = "$PVM_TARGET_REVISION"
+          git merge-base --is-ancestor "$PVM_BASE_REVISION" "$PVM_LOWER_REVISION"
+          git merge-base --is-ancestor "$PVM_LOWER_REVISION" HEAD
+          git rev-parse HEAD > build/pvm-register-cost-head.txt
+      - name: Prepare the pinned compiler, profiler and reference fixture
+        run: |
+          make host-tools PVM_PROFILE_TOOLS=1
+          make compiler-tools
+          git submodule update --init --depth 1 vendor/polkavm
+      - name: Run exact-head native and retained-memory suites
+        run: |
+          python3 tools/native_tests.py --suite pvm_memory_step
+          python3 tools/native_tests.py --suite pvm_memory_reuse
+          python3 tools/native_tests.py --suite pvm_shared_async_${{ matrix.platform.native }}
+      - name: Compare normal images and collect separate last-call profiles
+        run: |
+          PYTHONPATH=tools python3 build/pvm-register-cost-controller/compare.py
+          git diff --exit-code HEAD -- src tests native spec tools docs
+      - name: Verify the separate compiler-bank and source census
+        run: |
+          PYTHONPATH=tools python3 build/pvm-register-cost-controller/census.py "$PVM_LOWER_REVISION" "$PVM_TARGET_REVISION"
+          git diff --exit-code HEAD -- src tests native spec tools docs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pvm-register-cost-${{ matrix.platform.arch }}
+          retention-days: 30
+          if-no-files-found: warn
+          path: |
+            build/pvm-register-cost-head.txt
+            build/pvm-register-cost-controller.txt
+            build/pvm-register-cost/*.json
+            build/pvm-register-cost/*.log
+            build/pvm-register-cost/*.patch
+            build/pvm-register-cost/*.callgrind*
+            build/pvm-register-cost/master-sieve
+            build/pvm-register-cost/lower-sieve
+            build/pvm-register-cost/candidate-sieve
+            build/pvm-register-cost/master-doom
+            build/pvm-register-cost/lower-doom
+            build/pvm-register-cost/candidate-doom
+            build/tests/native/selected/*.log
+            build/tests/native/compiler-*/evidence/*.json
+            build/register-census-*/*.json
+            build/register-census-*/*.log
+            build/register-census-*/*.log.gz
+            build/register-census-*/*.patch
+            build/register-census-*/register-census
+            build/register-census/*.json
+            build/register-census/*.log
+            build/register-census/*.log.gz
+            build/register-census/*.patch
+            build/register-census/register-census
+            build/tests/pvm-performance/*.log
