@@ -1,0 +1,81 @@
+# Copyright (c) 2026 Ragnarök contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Private immutable-head qualification. Normal clocks and exact-image profiles stay separate.
+name: PVM complete wider fusion qualification
+"on":
+  push:
+    branches: [codex/ci-pvm-native-stores]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    name: Wider fusion (${{ matrix.platform.arch }})
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - arch: x86_64
+            native: x86
+            runner: ubuntu-26.04
+          - arch: arm64
+            native: arm
+            runner: ubuntu-26.04-arm
+    env:
+      PVM_CI_SYSTEM: Linux
+      PVM_CI_ARCH: ${{ matrix.platform.arch }}
+      PVM_BASE_REVISION: 66759270ec47b68098f1fa8e185d9cba94a63f56
+      PVM_TARGET_REVISION: 418dd59f849a65f038cc037386291e75db5d3b34
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Retain the immutable controller and select the feature head
+        run: |
+          mkdir -p build
+          git rev-parse HEAD > build/pvm-native-wide-controller.txt
+          cp -R experiments/pvm-native-wide build/pvm-native-wide-controller
+          git fetch --depth 2 origin "$PVM_TARGET_REVISION"
+          git checkout --detach "$PVM_TARGET_REVISION"
+          test "$(git rev-parse HEAD)" = "$PVM_TARGET_REVISION"
+          git merge-base --is-ancestor "$PVM_BASE_REVISION" HEAD
+          git rev-parse HEAD > build/pvm-native-wide-head.txt
+      - name: Prepare the pinned compiler, profiler and reference fixture
+        run: |
+          make host-tools PVM_PROFILE_TOOLS=1
+          make compiler-tools
+          git submodule update --init --depth 1 vendor/polkavm
+      - name: Run exact-head native and retained-memory suites
+        run: |
+          python3 tools/native_tests.py --suite pvm_memory_step
+          python3 tools/native_tests.py --suite pvm_memory_reuse
+          python3 tools/native_tests.py --suite pvm_shared_async_${{ matrix.platform.native }}
+      - name: Compare normal images and collect separate last-call profiles
+        run: |
+          PYTHONPATH=tools python3 build/pvm-native-wide-controller/compare.py
+          git diff --exit-code HEAD -- src tests native spec tools docs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pvm-native-wide-${{ matrix.platform.arch }}
+          retention-days: 30
+          if-no-files-found: warn
+          path: |
+            build/pvm-native-wide-head.txt
+            build/pvm-native-wide-controller.txt
+            build/pvm-native-wide/*.json
+            build/pvm-native-wide/*.log
+            build/pvm-native-wide/feature.patch
+            build/pvm-native-wide/*.callgrind*
+            build/pvm-native-wide/master-sieve
+            build/pvm-native-wide/candidate-sieve
+            build/pvm-native-wide/master-doom
+            build/pvm-native-wide/candidate-doom
+            build/tests/native/selected/*.log
+            build/tests/native/compiler-*/evidence/*.json
