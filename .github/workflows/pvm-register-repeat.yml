@@ -1,0 +1,82 @@
+# Copyright (c) 2026 Ragnarök contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+name: PVM observed registers exact-image x86 repeat
+"on":
+  push:
+    branches: [codex/ci-pvm-register-repeat]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repeat:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      PVM_CI_SYSTEM: Linux
+      PVM_CI_ARCH: x86_64
+      PVM_TARGET_REVISION: 65c6582b6ea1c18bfaf60ae323f0bb0f6d5948cb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require the original CPU model before provisioning or timing
+        id: cpu
+        run: |
+          mkdir -p build/pvm-register-repeat
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, os
+          details = {}
+          for line in Path('/proc/cpuinfo').read_text().splitlines():
+              if ':' in line:
+                  key, value = (part.strip() for part in line.split(':', 1))
+                  if key in ('model name', 'vendor_id', 'cpu family', 'model', 'stepping'):
+                      details.setdefault(key, value)
+          matched = details == {'vendor_id':'AuthenticAMD', 'cpu family':'25', 'model':'17', 'model name':'AMD EPYC 9V74 80-Core Processor', 'stepping':'1'}
+          Path('build/pvm-register-repeat/cpu.json').write_text(json.dumps(dict(details=details, matched=matched), indent=2))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('matched='+str(matched).lower()+'\n')
+          print(details, 'matched:', matched)
+          PY
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        if: steps.cpu.outputs.matched == 'true'
+        with:
+          python-version: "3.12"
+      - name: Retain the immutable repeat controller and original exact images
+        if: steps.cpu.outputs.matched == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git rev-parse HEAD > build/pvm-register-repeat-controller.txt
+          cp -R experiments/pvm-register-cost build/pvm-register-repeat-controller
+          gh run download 46647932014 --repo jacogr/ragnarok --name pvm-register-cost-x86_64 --dir build/register-original
+          git fetch --depth 2 origin "$PVM_TARGET_REVISION"
+          git checkout --detach "$PVM_TARGET_REVISION"
+          test "$(git rev-parse HEAD)" = "$PVM_TARGET_REVISION"
+          git rev-parse HEAD > build/pvm-register-repeat-head.txt
+          git submodule update --init --depth 1 vendor/polkavm
+      - name: Prepare only profiling tools
+        if: steps.cpu.outputs.matched == 'true'
+        run: make host-tools PVM_PROFILE_TOOLS=1
+      - name: Re-time A-A and reversed-start A-B cohorts, then profile the same Sieve images
+        if: steps.cpu.outputs.matched == 'true'
+        run: |
+          PYTHONPATH=tools python3 build/pvm-register-repeat-controller/repeat.py
+          git diff --exit-code HEAD -- src tests native spec tools docs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pvm-register-repeat-x86_64
+          retention-days: 30
+          if-no-files-found: warn
+          path: |
+            build/pvm-register-repeat-head.txt
+            build/pvm-register-repeat-controller.txt
+            build/pvm-register-repeat/*.json
+            build/pvm-register-repeat/*.log
+            build/pvm-register-repeat/*.callgrind*
+            build/pvm-register-repeat/lower-sieve
+            build/pvm-register-repeat/candidate-sieve
+            build/pvm-register-repeat/lower-doom
+            build/pvm-register-repeat/candidate-doom
