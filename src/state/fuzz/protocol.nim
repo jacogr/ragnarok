@@ -11,6 +11,8 @@ import ../../codec/state/[layout as state_layout, trie as state_trie]
 import ../../lib/utf8
 
 type
+  FuzzProfile* {.pure.} = enum ## Trusted session selection bounds ancestry independently of peer bytes; default preserves Tiny.
+    Tiny, Fuzz, Full
   FuzzKind* {.pure.} = enum ## Published one-byte discriminants have no alternate representation.
     PeerInfo = 0, Initialize = 1, StateRoot = 2, ImportBlock = 3, GetState = 4, State = 5, Error = 255
   FuzzError* {.pure.} = enum ## Failed/default results retain no owner or consumed-prefix coordinates.
@@ -32,6 +34,7 @@ type
     slot*: HeaderSlot
     hash*: FuzzHeaderHash
   FuzzLimits* = object ## All limits are trusted caller policy, independent of untrusted framing/count fields.
+    profile*: FuzzProfile
     bytes*, text*: ByteLimit
     state*: StateStoreLimits
     frame*: FrameConfig
@@ -62,6 +65,13 @@ func value*[T](outcome: FuzzResult[T]): T {.inline, requires: outcome.status == 
 func fail[T](reason: FuzzError): FuzzResult[T] =
   ## Centralize failure without constructing a success-shaped prefix.
   FuzzResult[T](status: reason)
+
+func maxFuzzAncestors*(profile: FuzzProfile): int =
+  ## The pinned Initialize schema uses the selected session's lookup-anchor age, excluding a separate seed.
+  case profile
+  of FuzzProfile.Tiny: 24 # Tiny retains its historical wire cap.
+  of FuzzProfile.Fuzz: 600 # Short-period fuzz sessions retain their complete lookup window.
+  of FuzzProfile.Full: 14400 # Full uses the GP lookup window without reducing it to Tiny.
 
 proc copied(input: openArray[byte]): seq[byte] =
   ## Detach bytes before any caller storage can mutate or retire.
@@ -180,7 +190,8 @@ proc decodeFuzzMessage*(input: openArray[byte], limits: FuzzLimits): FuzzResult[
     var count = 0'u64
     let reason = readNatural(input, cursor, count)
     if reason != FuzzError.None: return fail[FuzzMessage](reason)
-    if count > 24: return fail[FuzzMessage](FuzzError.LimitExceeded)
+    if count > uint64(limits.profile.maxFuzzAncestors): return fail[FuzzMessage](
+        FuzzError.LimitExceeded)
     if count > uint64((input.len-cursor) div 36): return fail[FuzzMessage](FuzzError.Truncated)
     data.ancestors = newSeq[FuzzAncestor](int(count))
     for record in 0..<data.ancestors.len:

@@ -1,7 +1,7 @@
 # Nonempty guests through the JAM fuzzer interface
 
 Authority remains GP `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d` and the
-unchanged davxy fuzz-v1 pin `3a488be18fe7b94aa1d35bd0d6f8981ec5bbefae`.
+refreshed jam-conformance/jam-fuzzing fuzz-v1 pin `dd4fae5957717eed3ff7113935597933b0b8d6ab`.
 This increment executes the existing independently authored report/guest STF
 references through the actual fuzz backend. It introduces no generated campaign,
 upstream fixture change or relaxed GP predicate.

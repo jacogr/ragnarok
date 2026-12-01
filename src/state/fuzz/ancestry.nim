@@ -1,9 +1,21 @@
 # Copyright (c) 2026 Ragnarök contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-## Fuzzer initial hash/slot facts remain distinct from actual child-header lookup-root evidence and production ancestry.
+## Fuzzer-only ancestry owns acyclic immutable branch snapshots. Default owners are invalid,
+## and copies share private immutable facts without exporting mutable sequence storage.
+## Initial membership supplies hash/slot seed assumptions, independent of production ancestry
+## certificates. Only captured actual child headers can provide lookup-root evidence.
+##
+## Trusted session profiles cap initial declarations at 24 Tiny, 600 Fuzz or 14,400 Full
+## records. Retention separately budgets the seed, membership metadata and known-header bytes.
+## Private deterministic sorting bounds initial validation to O(n log n), while original
+## ordinals preserve first-refusal order. Capture refuses incomplete owned storage and
+## unsorted output before publication.
+## Extensions create a newest-first prefix under the same retention budgets, preserving the
+## previous branch and every sibling. Header capture validates structure and exact identity,
+## while authentication and production adoption remain responsibilities of the caller.
 
-import std/assertions
+import std/[assertions, algorithm]
 import ./protocol as fuzz_protocol
 import ../../codec/[bounded, header]
 import ../../crypto/primitives
@@ -11,6 +23,7 @@ import ../../crypto/primitives
 type
   FuzzAncestorIndex* = distinct int ## A context-bound ordinal is not a timeslot or a header identity.
   FuzzAncestryLimits* = object ## Metadata bytes and retained known-header bytes share one explicit local ceiling.
+    initialProfile*: FuzzProfile
     header*: HeaderConfig
     records*: ElementLimit
     bytes*: ByteLimit
@@ -38,6 +51,9 @@ type
   CapturedHeader = object ## One private capture binds its copied hash/slot to exact full sealed bytes.
     fact: Fact
     bytes: uint64
+  IndexedMember = object ## Original ordinals preserve first-refusal ordering after bounded identity and slot sorting.
+    member: FuzzAncestor
+    ordinal: int
 
 func error*[T](outcome: FuzzAncestryResult[T]): FuzzAncestryError =
   ## Inspect only the immutable selected reason.
@@ -53,8 +69,24 @@ func refused[T](reason: FuzzAncestryError): FuzzAncestryResult[T] =
   FuzzAncestryResult[T](status: reason)
 
 func valid(limits: FuzzAncestryLimits): bool =
-  ## Local retention is finite and nonzero; the wire schema independently caps initial records at24.
-  uint64(limits.records) > 0 and uint64(limits.records) <= 14400 and uint64(limits.bytes) >= 36
+  ## Retention includes the seed separately from Full's14400 declared records; bytes remain an independent local bound.
+  uint64(limits.records) > 0 and uint64(limits.records) <= 14401 and uint64(limits.bytes) >= 36
+
+func compareHash(a, b: IndexedMember): int =
+  ## Lexicographic fixed-width identities make duplicate discovery deterministic without adversarial hashing.
+  let left = array[32, byte](a.member.hash)
+  let right = array[32, byte](b.member.hash)
+  for index in 0..<32:
+    # The first differing byte determines the complete ordering.
+    if left[index] < right[index]: return -1
+    if left[index] > right[index]: return 1
+  cmp(a.ordinal, b.ordinal)
+
+func compareSlot(a, b: IndexedMember): int =
+  ## Newest-first order avoids unsigned subtraction and preserves the seed as the first retained fact.
+  if uint32(a.member.slot) > uint32(b.member.slot): return -1
+  if uint32(a.member.slot) < uint32(b.member.slot): return 1
+  cmp(a.ordinal, b.ordinal)
 
 proc capture(source: OwnedHeader, limits: FuzzAncestryLimits): FuzzAncestryResult[CapturedHeader] =
   ## Re-decode under this consumer's profile before hashing exact sealed bytes; no borrowed input survives.
@@ -81,18 +113,39 @@ proc capture(source: OwnedHeader, limits: FuzzAncestryLimits): FuzzAncestryResul
 
 proc captureFuzzAncestry*(seed: OwnedHeader, declared: openArray[FuzzAncestor],
     limits: FuzzAncestryLimits): FuzzAncestryResult[FuzzAncestry] =
-  ## Initial membership is an explicit fuzz seed assumption; it is not full-header authentication or root evidence.
+  ## Initial membership is an explicit fuzz seed assumption, never full-header authentication or root evidence.
+  ## Enforce the trusted session cap before copying, then sort twice in O(n log n) for duplicate identities and slots.
+  ## Check sorted order as well as equality because the pinned sorter may return unchanged on scratch-allocation refusal.
   if not limits.valid: return refused[FuzzAncestry](FuzzAncestryError.InvalidConfig)
-  if declared.len > 24: return refused[FuzzAncestry](FuzzAncestryError.LimitExceeded)
+  if declared.len > limits.initialProfile.maxFuzzAncestors: return refused[FuzzAncestry](
+      FuzzAncestryError.LimitExceeded)
   let head = capture(seed, limits)
   if head.error != FuzzAncestryError.None: return refused[FuzzAncestry](head.error)
   let first = head.value.fact.member
   var includesSeed = false
+  var ordered = newSeq[IndexedMember](declared.len)
+  if ordered.len != declared.len: return refused[FuzzAncestry](FuzzAncestryError.BackendFailure)
   for index, member in declared:
-    for prior in 0..<index:
-      if uint32(declared[prior].slot) == uint32(member.slot) or
-          array[32, byte](declared[prior].hash) == array[32, byte](member.hash):
-        return refused[FuzzAncestry](FuzzAncestryError.ConflictingRecord)
+    # Copy only after the finite profile cap and header capture succeed.
+    ordered[index] = IndexedMember(member: member, ordinal: index)
+  var conflictAt = declared.len
+  ordered.sort(compareHash)
+  for index in 1..<ordered.len:
+    # Equal hashes conflict even when their slots differ; decreasing output indicates local sorting refusal.
+    let order = compareHash(ordered[index-1], ordered[index])
+    if order > 0: return refused[FuzzAncestry](FuzzAncestryError.BackendFailure)
+    if array[32, byte](ordered[index-1].member.hash) == array[32, byte](ordered[index].member.hash):
+      conflictAt = min(conflictAt, ordered[index].ordinal)
+  ordered.sort(compareSlot)
+  for index in 1..<ordered.len:
+    # A unique identity cannot share another record's slot.
+    let order = compareSlot(ordered[index-1], ordered[index])
+    if order > 0: return refused[FuzzAncestry](FuzzAncestryError.BackendFailure)
+    if uint32(ordered[index-1].member.slot) == uint32(ordered[index].member.slot):
+      conflictAt = min(conflictAt, ordered[index].ordinal)
+  for index, member in declared:
+    # Preserve the original first refusal, checking a repeated record before its slot, in message order.
+    if index == conflictAt: return refused[FuzzAncestry](FuzzAncestryError.ConflictingRecord)
     if array[32, byte](member.hash) == array[32, byte](first.hash):
       if uint32(member.slot) != uint32(first.slot): return refused[FuzzAncestry](
           FuzzAncestryError.InvalidSlot)
@@ -105,16 +158,17 @@ proc captureFuzzAncestry*(seed: OwnedHeader, declared: openArray[FuzzAncestor],
     return refused[FuzzAncestry](FuzzAncestryError.LimitExceeded)
   if head.value.bytes > uint64(limits.bytes)-metadata:
     return refused[FuzzAncestry](FuzzAncestryError.LimitExceeded)
-  var records = @[head.value.fact]
-  for member in declared:
-    if array[32, byte](member.hash) != array[32, byte](first.hash): records.add(Fact(
-        member: member))
-  for index in 1..<records.len:
-    var position = index
-    while position > 0 and uint32(records[position-1].member.slot) < uint32(records[
-        position].member.slot):
-      swap(records[position-1], records[position]) # Canonical context order is independent of message order.
-      dec position
+  var records = newSeq[Fact](count)
+  if records.len != count: return refused[FuzzAncestry](FuzzAncestryError.BackendFailure)
+  records[0] = head.value.fact
+  var position = 1
+  for entry in ordered:
+    # The explicit header replaces any declared seed fact without double-counting it.
+    let member = entry.member
+    if array[32, byte](member.hash) != array[32, byte](first.hash):
+      if position >= records.len: return refused[FuzzAncestry](FuzzAncestryError.BackendFailure)
+      records[position] = Fact(member: member)
+      inc position
   FuzzAncestryResult[FuzzAncestry](status: FuzzAncestryError.None, completed: FuzzAncestry(
     data: AncestryData(records: records, profile: limits.header, bytes: metadata+head.value.bytes)))
 
