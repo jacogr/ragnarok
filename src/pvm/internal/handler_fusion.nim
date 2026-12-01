@@ -71,7 +71,7 @@ when declared(FlatFrame):
     var header = 0'u32
     var source = default(FlatSourceInterval)
     var summary = default(FlatSourceSummary)
-    if not flatCompleteOriginalHeader(f, pc, NativeReadFactLimit, header, source): return false
+    if not flatCompleteOriginalHeader(f, pc, NativeFusionFactLimit, header, source): return false
     if header != off or not flatWalkCompleteSource(f, header, source, summary): return false
     var first = default(FlatFact)
     var terminal = default(FlatFact)

@@ -356,10 +356,14 @@ when declared(X86Block):
       let encoding = nativeReadEncodingOpcode(op.opcode)
       let guard = firstGuard+byte(index)
       if width != 0:
+        # A read uses four fresh labels; reserve a spare byte cursor before either helper.
+        if nextLabel > 250: return
         if code.bytes.len > NativeImageByteLimit-storeBytes: return
         if not x86FusionCachedStore(code, fixes, labels, op, byte(width), guard, nextLabel,
             access): return
       elif nativeReadOpcode(encoding):
+        # A read uses four fresh labels; reserve a spare byte cursor before either helper.
+        if nextLabel > 250: return
         if code.bytes.len > NativeImageByteLimit-operationBytes: return
         mixedLoopLoadAccess(code, fixes, labels, op, encoding, guard, nextLabel, access)
       else:
@@ -401,7 +405,7 @@ when declared(X86Block):
     labels[int(unpaid)] = code.bytes.len
     x86FusionReturn(code, fixes, item.header, false)
     for index in 0..<count:
-      if (item.guards and (1'u32 shl index)) != 0:
+      if (item.guards and (1'u64 shl index)) != 0:
         labels[int(firstGuard)+index] = code.bytes.len
         x86FusionReturn(code, fixes, item.header+uint32(index)+1, true)
     labels[int(finish)] = code.bytes.len

@@ -496,6 +496,43 @@ when NativeReadCycleEnabled:
             # A stale pointer must never send the second invocation's write to the first owner.
             assert memories[0][16] == byte(firstValue and 255)
 
+  proc checkWideFusionGuards() =
+    ## Paid guards above bit 31 preserve earlier scalar effects and the full source reservation.
+    let scalar = fusionLiteralOperation([51'u8, 2, 123])
+    let read = fusionLiteralOperation([124'u8, 0x51, 0])
+    for position in [31, 32, 62]:
+      let span = uint32(position+2)
+      var blocks = [NativeFusionBlock(header: 10, terminal: 10+span, span: span, price: 3,
+        guards: 1'u64 shl position, targets: [100'u32, NativeEntryFailure],
+        branch: NativeOperation(opcode: 40)),
+        NativeFusionBlock(header: 100, terminal: 101, first: span, span: 1, price: 5,
+          targets: [200'u32, NativeEntryFailure], branch: NativeOperation(opcode: 40))]
+      for index in 0..<position: blocks[0].operations[index] = scalar
+      blocks[0].operations[position] = read
+      let image = lowerNativeFusion(blocks)
+      assert image.ready, "wide scalar prefix must fit the unchanged code ceiling"
+      for accessible in [false, true]:
+        var bytes = [42'u8]
+        var registers = default(RegisterFile)
+        registers[1] = RegisterValue(91)
+        registers[5] = RegisterValue(65536)
+        var context = NativeFusionContext(gas: 100, remaining: 100)
+        if accessible: context.memory.read[0] = initNativeReadRegion(65536, bytes)
+        let next = enterNativeFusion(image, 0, registers, context)
+        let receipt = nativeFusionExit(blocks, 10, next, 100, 100, context)
+        assert receipt.valid, "wide source receipt"
+        assert next == (if accessible: 200'u32 else: 11'u32+uint32(position)), "wide paid site"
+        assert uint64(registers[2]) == 123 and uint64(registers[1]) ==
+          (if accessible: 42'u64 else: 91'u64), "wide prefix and guarded destination"
+        assert context.gas == (if accessible: 92'u64 else: 97'u64), "wide gas"
+        assert context.remaining == 100-uint64(span)-(if accessible: 1'u64 else: 0'u64), "wide quota"
+        assert receipt.paidHeader == (if accessible: 0'u32 else: 11'u32), "wide reservation"
+        if not accessible:
+          # A lower-word-only mask cannot certify a returned high source guard.
+          blocks[0].guards = 0
+          assert not nativeFusionExit(blocks, 10, next, 100, 100, context).valid
+          blocks[0].guards = 1'u64 shl position
+
   proc checkDenseFusionGuards() =
     ## Dense guarded bodies must fit without duplicating restoration for every paid site.
     ## Alternating source bases keep every guard independent even when their live values agree.
@@ -1357,6 +1394,7 @@ proc runStaticFusion*() =
     checkFusionGraphTokens()
     checkFusionIndirectTargets()
     checkDenseFusionGuards()
+    checkWideFusionGuards()
     checkFusionStorePageReuse()
     checkShortFusionEntries()
     checkFusionHostTraining(1, false)

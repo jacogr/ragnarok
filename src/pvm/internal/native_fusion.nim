@@ -4,6 +4,9 @@
 ## Source-bound control flow for a bounded native graph. Up to 255 ranked source
 ## blocks share one optional arena, bounded by 256 KiB of published code and 4 KiB per entry.
 ## The source-header map has 512 slots so even the largest graph stays below half-full.
+## Each complete original block contains at most 64 source facts, including folded noops and
+## its terminal. Body guards use 64 bits; separate read/mixed certificates keep their 32-fact cap.
+## A block fitting this bound can still exceed the per-entry code ceiling and stay checked.
 ## The block cap bounds copied source IR independently of guest iteration counts. Original block
 ## prices and source attempts remain independent. Lowering can link only positive checked successors.
 ## Each native entry commits a bounded number of original reservations and returns their order.
@@ -51,6 +54,9 @@ when NativeFusionSlotLimit != 512 or NativeFusionBlockLimit*2 > NativeFusionSlot
 when NativeFusionBlockLimit < 1 or NativeFusionBlockLimit > 255:
   {.error: "native fusion graph tokens must fit a nonzero byte".}
 
+when NativeFusionFactLimit < 2 or NativeFusionFactLimit > 64:
+  {.error: "fusion original blocks must fit their fixed 64-bit body guard mask".}
+
 when NativeFusionVisitLimit < 1 or NativeFusionVisitLimit > 64:
   {.error: "native fusion entry history must stay within its checked 1..64 visit bound".}
 
@@ -65,8 +71,8 @@ type
     price*: uint64
     targets*: array[2, uint32]
     branch*: NativeOperation
-    operations*: array[int(NativeReadFactLimit)-1, NativeOperation]
-    guards*: uint32 ## Only these body nodes can be returned as paid refusals.
+    operations*: array[int(NativeFusionFactLimit)-1, NativeOperation]
+    guards*: uint64 ## Only these body nodes can be returned as paid refusals.
     cycleNext*, cycleSize*: uint8 ## Certified simple scalar SCC; zero retains ordered path receipts.
     indirectEntry*: bool ## Cold proof that this header belongs to the original admitted jump table.
   NativeFusionContext* = object
@@ -120,16 +126,16 @@ func indirectValue*(item: NativeFusionBlock): uint64 {.inline.} =
 func complete*(item: NativeFusionBlock): bool =
   ## Validate copied scalar geometry and all supported opcode and guard identities.
   if item.header >= item.terminal or item.terminal >= NativeEntryLimit or item.span == 0 or
-      item.span > NativeReadFactLimit or item.terminal-item.header > item.span or
+      item.span > NativeFusionFactLimit or item.terminal-item.header > item.span or
       item.first > high(uint32)-(item.span-1):
     return false
   let count = int(item.terminal-item.header)-1
-  var guards = 0'u32
+  var guards = 0'u64
   for index in 0..<count:
     # Dynamic memory may decline at its original site after earlier effects.
     let op = item.operations[index].opcode
     if nativeMixedLoopStoreWidth(op) != 0 or nativeReadOpcode(nativeReadEncodingOpcode(op)):
-      guards = guards or (1'u32 shl index)
+      guards = guards or (1'u64 shl index)
     elif not supportedScalarOpcode(op):
       return false
   if guards != item.guards: return false
@@ -237,14 +243,14 @@ func nativeFusionCycleExit*(blocks: openArray[NativeFusionBlock], entryToken, ne
   var lastToken = 0'u32
   var spent = gas-state.gas
   var attempts = quota-state.remaining
-  if attempts > uint64(NativeFusionCycleVisitLimit)*uint64(NativeReadFactLimit): return
+  if attempts > uint64(NativeFusionCycleVisitLimit)*uint64(NativeFusionFactLimit): return
   for distance in 0..<int(size):
     # Every token stays within the copied graph and closes at exactly the certified member count.
     if token == 0 or uint64(token) > uint64(blocks.len) or (distance != 0 and token ==
         entryToken): return
     let item {.cursor.} = blocks[int(token-1)]
     if uint32(item.cycleSize) != size or item.cycleNext == 0 or item.guards != 0 or item.indirect or
-        item.span == 0 or item.span > NativeReadFactLimit: return
+        item.span == 0 or item.span > NativeFusionFactLimit: return
     let following = uint32(item.cycleNext)
     if uint64(following) > uint64(blocks.len) or blocks[int(following-1)].header notin
         item.targets: return
@@ -289,7 +295,7 @@ func nativeFusionExit*(blocks: openArray[NativeFusionBlock], entry, next: uint32
   result = default(NativeFusionExit)
   if state.paid > 1 or state.visits > uint64(NativeFusionVisitLimit) or
       state.gas > gas or state.remaining > quota or
-      quota-state.remaining > uint64(NativeFusionVisitLimit)*uint64(NativeReadFactLimit):
+      quota-state.remaining > uint64(NativeFusionVisitLimit)*uint64(NativeFusionFactLimit):
     return
   if state.visits == 0:
     result.valid = state.paid == 0 and next == entry and state.gas == gas and state.remaining == quota
@@ -310,7 +316,7 @@ func nativeFusionExit*(blocks: openArray[NativeFusionBlock], entry, next: uint32
     # Carry the proved final source identity to the bridge instead of decoding the path again.
     if last: lastToken = token
     let item {.cursor.} = blocks[int(token-1)]
-    if item.span == 0 or item.span > NativeReadFactLimit or item.price > leftGas or uint64(
+    if item.span == 0 or item.span > NativeFusionFactLimit or item.price > leftGas or uint64(
         item.span) > leftQuota: return
     leftGas -= item.price
     leftQuota -= uint64(item.span)
@@ -322,7 +328,7 @@ func nativeFusionExit*(blocks: openArray[NativeFusionBlock], entry, next: uint32
         if item.targets[0] != NativeEntryFailure: return
       else:
         let position = next-item.header-1
-        if position >= 32 or (item.guards and (1'u32 shl int(position))) == 0:
+        if position >= NativeFusionFactLimit or (item.guards and (1'u64 shl int(position))) == 0:
           return
       result.paidHeader = item.header+1
     else:
