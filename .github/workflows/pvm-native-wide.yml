@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Focused repeat of the exact archived x86 images; no runtime rebuild or changed native work.
-name: PVM wider fusion exact-image x86 repeat
+name: PVM wider fusion EPYC 7763 confirmation
 "on":
   push:
     branches: [codex/ci-pvm-native-stores]
@@ -11,7 +11,11 @@ permissions:
   actions: read
 jobs:
   repeat:
-    name: Exact-image x86 A-A and A-B controls
+    name: EPYC 7763 exact-image controls (${{ matrix.slot }})
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [one, two]
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     env:
@@ -26,7 +30,23 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: "3.12"
+      - name: Select the original CPU family before sampling
+        id: cpu
+        run: |
+          mkdir -p build
+          python3 - <<'PY_CPU'
+          import json, os
+          from pathlib import Path
+          rows = Path('/proc/cpuinfo').read_text().splitlines()
+          model = next(row.split(':', 1)[1].strip() for row in rows if row.startswith('model name'))
+          matched = model == 'AMD EPYC 7763 64-Core Processor'
+          Path('build/repeat-cpu.json').write_text(json.dumps(dict(model=model, matched=matched)))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('matched='+str(matched).lower()+'\n')
+          print('CPU', model, 'matched original:', matched)
+          PY_CPU
       - name: Retain the immutable repeat controller and original exact images
+        if: steps.cpu.outputs.matched == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -40,16 +60,18 @@ jobs:
           git rev-parse HEAD > build/pvm-native-repeat-head.txt
           git submodule update --init --depth 1 vendor/polkavm
       - name: Re-time A-A and reversed-start A-B cohorts without rebuilding
+        if: steps.cpu.outputs.matched == 'true'
         run: |
           PYTHONPATH=tools python3 build/pvm-native-wide-controller/repeat.py
           git diff --exit-code HEAD -- src tests native spec tools docs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: pvm-native-wide-repeat-x86_64
+          name: pvm-native-wide-epyc-${{ matrix.slot }}
           retention-days: 30
           if-no-files-found: warn
           path: |
+            build/repeat-cpu.json
             build/pvm-native-repeat-head.txt
             build/pvm-native-repeat-controller.txt
             build/pvm-native-wide-repeat/*.json
