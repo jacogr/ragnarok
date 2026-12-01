@@ -73,17 +73,19 @@ proc checkCollidingFusionReceipts() =
     state.path[0] = state.path[0] or 0xff00 # Unwritten tail bytes retain no authority.
     assert checkNativeFusionExit(memo, blocks, entry, next, 100, 100, state) == proven
 
-proc checkTwoWayFusionReceipts() =
-  ## Three literal paths share preferred slot 1203 and set 601. Both ways retain the full proof.
-  ## The malformed long middle word shares that set and the unchanged first/last words.
+proc checkTwoWayFusionReceipts(firstNext = 638'u32, secondNext = 5625'u32,
+    longNext = 9581'u32, malformedMiddle = 0x04030403040fac00'u64) =
+  ## Three literal paths exercise competing cache records, eviction and complete proof identity.
+  ## The original fixture shares preferred slot 1203; additional callers pin both independent slots.
+  ## A malformed long middle word retains the count and unchanged first/last path words.
   let blocks = [
     NativeFusionBlock(header: 10, terminal: 11, span: 1, price: 3,
-      targets: [638'u32, NativeEntryFailure]),
+      targets: [firstNext, NativeEntryFailure]),
     NativeFusionBlock(header: 20, terminal: 21, span: 1, price: 7,
-      targets: [5625'u32, NativeEntryFailure]),
+      targets: [secondNext, NativeEntryFailure]),
     NativeFusionBlock(header: 30, terminal: 32, span: 2, price: 5,
-      targets: [9581'u32, NativeEntryFailure]),
-    NativeFusionBlock(header: 9581, terminal: 9584, span: 3, price: 7,
+      targets: [longNext, NativeEntryFailure]),
+    NativeFusionBlock(header: longNext, terminal: longNext+3, span: 3, price: 7,
       targets: [30'u32, NativeEntryFailure])]
   var memo = default(NativeFusionReceipts)
   for index in [0, 1, 0, 2, 2, 1, 0, 2, 0, 2, 1, 2]:
@@ -100,7 +102,7 @@ proc checkTwoWayFusionReceipts() =
       state.path[1] = 0x0403040304030403'u64
       state.path[2] = 3
       var malformed = state
-      malformed.path[1] = 0x04030403040fac00'u64
+      malformed.path[1] = malformedMiddle
       assert not nativeFusionExit(blocks, entry, next, 1000, 1000, malformed).valid
       assert not checkNativeFusionExit(memo, blocks, entry, next, 1000, 1000, malformed).valid,
         "a companion proof cannot authorize a colliding malformed middle word"
@@ -1377,6 +1379,10 @@ proc runStaticFusion*() =
   checkRepeatedFusionReceipt()
   checkCollidingFusionReceipts()
   checkTwoWayFusionReceipts()
+  # Three valid paths and the malformed middle word share preferred 1161/companion 433.
+  checkTwoWayFusionReceipts(199633, 62010, 99, 0x040304030002c236'u64)
+  # Records 1771/1755 share one reference word; clearing either bit preserves its peer.
+  checkTwoWayFusionReceipts(215640, 78017, 171, 0x040304030002c236'u64)
   checkLongFusionReceipts()
   when NativeReadCycleEnabled:
     checkScalarFusionCycles()

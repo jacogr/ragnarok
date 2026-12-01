@@ -14,9 +14,10 @@
 ## bounds every read. Unwritten tail bytes need no clearing and never participate in a receipt key.
 ## The checked bridge verifies this receipt before exposing a successor or resuming a paid
 ## memory operation. A segment may reuse validation of the same immutable source path.
-## Receipt storage has two ways per set and the same fixed proof-record count. Conflicting
-## paths can reuse the companion slot instead of repeating their complete source walk.
-## Both locations require complete used-path equality and exact live debits before reuse.
+## Receipt storage checks two independently indexed records at the same fixed capacity. Disjoint
+## high windows of the complete path hash let conflicting paths use different companion locations.
+## Both locations require complete used-path equality and exact live debits before reuse. A packed
+## reference bit per record gives a recently used proof one second chance before replacement.
 ## Dynamic edges require the frame's checked original-table tag and an immutable per-image
 ## target entry. Small deterministic scalar SCCs instead retain only their visit count, bounded
 ## by 4096 reservations per entry. Every side edge leaves the cycle immediately. The copied source
@@ -36,7 +37,7 @@ const
   NativeFusionVisitLimit* = 64 ## Fixed entry horizon, independent of the graph's block cap.
   NativeFusionCycleLimit* = 8 ## Bound source-cycle analysis and compact receipt validation.
   NativeFusionCycleVisitLimit* = 4096 ## Bound scalar work per entry, including zero-priced cycles.
-  NativeFusionReceiptBits = 11 ## Fixed two-way cache geometry; a bucket never grants path authority.
+  NativeFusionReceiptBits = 11 ## Fixed proof capacity; either hash location still needs exact equality.
   NativeFusionPathWords* = (NativeFusionVisitLimit+7) div 8 ## Fixed ordered byte-log storage.
   NativeFusionImageLimit* = 256*1024 ## Published graph bytes, including every entry and alignment padding.
   NativeFusionGasOffset* = NativeMixedLoopContextBytes
@@ -99,11 +100,12 @@ type
     receipt: NativeFusionExit
   NativeFusionReceipts* = object
     ## Successful proofs belong to exactly one borrowed graph and active segment.
-    ## The 208 KiB proof table retains its preferred-slot lookup, then probes the companion.
-    ## One KiB of replacement flags selects the older way only after a successful full proof.
+    ## The same 2048 proof records retain preferred lookup and one separately indexed companion.
+    ## Packed reference bits use 256 bytes. Hits mark only their own record; a successful full
+    ## proof can clear the two competing bits and replace a record, giving recent work a second chance.
     ## Only a successful full verification can introduce a proof. No invocation borrow escapes.
     primary: array[1 shl NativeFusionReceiptBits, NativeFusionReceipt]
-    lastOdd: array[1 shl (NativeFusionReceiptBits-1), bool]
+    recent: array[1 shl (NativeFusionReceiptBits-6), uint64]
 
 func nativeFusionSlot*(token: uint32): int {.inline.} =
   ## A one-based source-header token hashes into the fixed 512-slot, at-most-half-full map.
@@ -354,7 +356,7 @@ func nativeFusionExit*(blocks: openArray[NativeFusionBlock], entry, next: uint32
 
 func sameFusionReceipt(candidate: ptr NativeFusionReceipt, entry, next: uint32,
     gas, quota: uint64, state: NativeFusionContext, lastWord: int, tail: uint64): bool {.inline.} =
-  ## Share the exact two-way predicate without copying the cached source path.
+  ## Compare either candidate's complete proof without copying the cached source path.
   ## The caller already proved a nonempty bounded path, a binary paid flag and nonnegative debits.
   candidate.visits == state.visits and candidate.entry == entry and candidate.next == next and
     (candidate.receipt.paidHeader != 0) == (state.paid != 0) and gas-state.gas == candidate.gas and
@@ -389,20 +391,36 @@ proc checkNativeFusionExit*(memo: var NativeFusionReceipts, blocks: openArray[Na
   # Borrow the fixed cache slot; a value binding would copy the entire wider path on every hit.
   let candidate = addr memo.primary[index]
   if sameFusionReceipt(candidate, entry, next, gas, quota, state, lastWord, tail):
-    memo.lastOdd[index shr 1] = (index and 1) != 0
+    memo.recent[index shr 6] = memo.recent[index shr 6] or (1'u64 shl (index and 63))
     return candidate.receipt
-  let otherIndex = index xor 1
+  # Disjoint high hash windows avoid forcing every preferred-slot conflict into one shared pair.
+  # Derive the companion only after the preferred lookup misses; equal windows still need two slots.
+  var otherIndex = int((hash shr (64-NativeFusionReceiptBits*2)) and
+    uint64((1 shl NativeFusionReceiptBits)-1))
+  if otherIndex == index: otherIndex = index xor 1
   let other = addr memo.primary[otherIndex]
   if sameFusionReceipt(other, entry, next, gas, quota, state, lastWord, tail):
-    # A companion hit needs no path copy; it becomes the newer way in this bounded set.
-    memo.lastOdd[index shr 1] = (otherIndex and 1) != 0
+    # A companion hit needs no path copy and marks only its own reference bit.
+    memo.recent[otherIndex shr 6] = memo.recent[otherIndex shr 6] or
+      (1'u64 shl (otherIndex and 63))
     return other.receipt
   result = nativeFusionExit(blocks, entry, next, gas, quota, state)
   if result.valid:
-    # Invalid returns never change replacement state. Fill an empty way before evicting the older proof.
-    let target = if candidate.visits == 0: index elif other.visits == 0: otherIndex
-      elif memo.lastOdd[index shr 1]: index and not 1 else: index or 1
+    # Invalid returns never change replacement state. Fill empty records before applying second chance.
+    var target = index
+    if candidate.visits != 0:
+      if other.visits == 0:
+        target = otherIndex
+      else:
+        let firstMask = 1'u64 shl (index and 63)
+        if (memo.recent[index shr 6] and firstMask) != 0:
+          memo.recent[index shr 6] = memo.recent[index shr 6] and not firstMask
+          let otherMask = 1'u64 shl (otherIndex and 63)
+          if (memo.recent[otherIndex shr 6] and otherMask) == 0:
+            target = otherIndex
+          else:
+            memo.recent[otherIndex shr 6] = memo.recent[otherIndex shr 6] and not otherMask
     memo.primary[target] = NativeFusionReceipt(path: state.path, visits: state.visits,
       gas: gas-state.gas, entry: entry, next: next, receipt: result)
     memo.primary[target].path[lastWord] = tail
-    memo.lastOdd[index shr 1] = (target and 1) != 0
+    memo.recent[target shr 6] = memo.recent[target shr 6] or (1'u64 shl (target and 63))
