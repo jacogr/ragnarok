@@ -9,7 +9,8 @@
 ## Trusted session profiles cap initial declarations at 24 Tiny, 600 Fuzz or 14,400 Full
 ## records. Retention separately budgets the seed, membership metadata and known-header bytes.
 ## Private deterministic sorting bounds initial validation to O(n log n), while original
-## ordinals preserve first-refusal order. Allocation/sort refusal publishes no context.
+## ordinals preserve first-refusal order. Capture refuses incomplete owned storage and
+## unsorted output before publication.
 ## Extensions create a newest-first prefix under the same retention budgets, preserving the
 ## previous branch and every sibling. Header capture validates structure and exact identity,
 ## while authentication and production adoption remain responsibilities of the caller.
