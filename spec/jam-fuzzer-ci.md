@@ -3,8 +3,10 @@
 The opt-in `Fuzz / JAM` matrix entry runs
 `make check-jam-fuzzer-interface`. It validates the native implementation of the
 pinned jam-conformance/jam-fuzzing fuzz-v1 interface at
-`5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a` against GP
-`1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d`. The minifuzz script retains its prior bytes.
+`5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a` against the current GP0.8.1 target at
+`b7044addaf48a09f235531f6188c5e7418bed410`. Earlier corpus qualification under
+GP `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d` remains historical evidence.
+The minifuzz script retains its prior bytes.
 The refreshed fuzzer schema admits
 profile-specific ancestry up to 24 Tiny, 600 Fuzz or 14,400 Full records. Published GP0.8.0
 examples are qualified separately by the wire corpus.

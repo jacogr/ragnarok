@@ -2,10 +2,11 @@
 
 Scope: execute the unchanged minifuzz script from conformance commit
 `5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a` against actual `serve-fuzz`
-with independently calculated whole-map traces under GP
-`1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d`. GP, VRF, vectors, historical
-fixtures remain unchanged by this tooling layer. The selected minifuzz script is
-byte-identical to the previous conformance pin. This is fixed-trace upstream
+with independently calculated whole-map traces. The current target follows
+GP0.8.1 at `b7044addaf48a09f235531f6188c5e7418bed410`. The original qualification
+under GP `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d` remains historical evidence.
+GP, VRF, vectors and historical fixtures remain unchanged by this tooling layer.
+The selected minifuzz script is byte-identical to the previous conformance pin. This is fixed-trace upstream
 tool interoperability, not a generated campaign or cross-client STF comparison.
 
 `jam-minifuzz-pins.json` binds the current and historical jam-types-py sources, their codec and
