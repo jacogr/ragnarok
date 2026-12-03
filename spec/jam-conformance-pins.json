@@ -1,21 +1,21 @@
 {
   "repository": "https://github.com/jam-conformance/jam-fuzzing.git",
   "path": "vendor/jam-conformance",
-  "commit": "dd4fae5957717eed3ff7113935597933b0b8d6ab",
+  "commit": "5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a",
   "selected_from": "main",
-  "selected_on": "2026-12-01",
+  "selected_on": "2026-12-03",
   "fuzzer_protocol_version": 1,
   "role": "test-only JAM conformance protocol and known upstream campaign tooling; not protocol authority or a successful campaign verdict",
   "source_sha256": {
     "NEWS.md": "1e89684d556e383264134cb4adee52f9b01cd291391bee2a394418a72b60b20c",
     "README.md": "33f948bfdfb5cc39fcd2018902f2066062a7f5083eb5f78fc988d4d4e7beaf35",
-    "fuzz-proto/README.md": "30a37de26cb64524226f525e238e46344d97c813f9ccc2350448f102367aff58",
+    "fuzz-proto/README.md": "417f3552c25074a5db5fdf48f0afe33e0b46ce2239cf786c6ed8301d582a7582",
     "fuzz-proto/examples/README.md": "26240b4c8598d248623d8f414d7da60e95736f80b7974527d1af7c4ba9b41e5f",
     "fuzz-proto/fuzz-v1.asn": "1251b67e2b81ecbee44b6b063d81cb83d53cfe0bbabb9c1a8a0b20e427cbb239",
     "fuzz-proto/minifuzz/minifuzz.py": "ce327aacbc31672e126f03fdac719d159d01b4931413d8ca172c79b360e1d044",
-    "scripts/README.md": "db9d9b7a67c1eaafdfca3d8dc1d79e34b9d404a97735367a5732bc13c7ca9d4f",
+    "scripts/README.md": "36732637de80152d17b280233adb8785bb6a0049de55695774afc13b51d55ea3",
     "scripts/fuzz-workflow.py": "d90a48e1d6d521402a8932f0127a2d96f467b57340b8ab4434ace88bab6f40bb",
     "scripts/target.py": "de6b824feb490e8c2e124ed5dce2b03051634ae3f5a6cdad34d6a658646e8edb",
-    "scripts/targets.json": "4f69deec0aa05c2d7ccd285eb1312ad634fa66a889ba4bb8c7a0b2c6d06e5deb"
+    "scripts/targets.json": "a01ec9c248c378aa0b70de9c5cbc38fe87d6d3c8b4185c401aea8571e581bd91"
   }
 }

@@ -2,7 +2,7 @@
 
 Authority: GP `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d`, with the explicit
 experimental preset proposed in https://github.com/jam-conformance/jam-fuzzing/issues/215.
-The conformance protocol remains pinned at `dd4fae5957717eed3ff7113935597933b0b8d6ab`.
+The conformance protocol remains pinned at `5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a`.
 The 2026-12-01 conformance source refresh widens only profile-specific ancestry.
 Historical fixture semantics and the GP0.8.1 gas decisions retain their separate qualification.
 

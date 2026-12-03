@@ -37,7 +37,7 @@ class MinifuzzBoundaries(unittest.TestCase):
     """Test exact pinned-source ownership, safe extraction and complete bounded frame observations."""
 
     def test_current_assurance_schema(self):
-        """Real pinned codecs accept current Tiny/Full records and refuse truncated or anchored records."""
+        """Real pinned codecs accept current Tiny/Fuzz/Full records and refuse truncated or anchored records."""
         from setup_jam_minifuzz import prepare
         _, environment = prepare()
         environment['PYTHONPATH'] = str(Path(__file__).parent)+os.pathsep+environment['PYTHONPATH']
@@ -48,7 +48,7 @@ from jam_types import ScaleBytes, spec
 from scalecodec.base import RuntimeConfiguration
 from scalecodec.exceptions import RemainingScaleBytesNotEmptyException
 results = []
-for profile, mask_bytes, validator in [('tiny', 1, 5), ('full', 43, 1022)]:
+for profile, mask_bytes, validator in [('tiny', 1, 5), ('fuzz', 11, 254), ('full', 43, 1022)]:
     # Independent literal fields exercise geometry changes in the pristine current codec.
     spec.set_spec(profile)
     wire = b'\\x01'+bytes(mask_bytes-1)+validator.to_bytes(2, 'little')+b'Z'*64
@@ -72,7 +72,66 @@ print(json.dumps(results))
         result = subprocess.run([sys.executable, '-S', '-c', code], env=environment,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
-        self.assertEqual(json.loads(result.stdout), [['tiny', 67, 5], ['full', 109, 1022]])
+        self.assertEqual(json.loads(result.stdout), [['tiny', 67, 5], ['fuzz', 77, 254], ['full', 109, 1022]])
+
+    def test_profile_geometry_and_wire_names(self):
+        """Current codecs retain exact profile dimensions and reject incomplete records and the obsolete label."""
+        from setup_jam_minifuzz import prepare
+        _, environment = prepare()
+        environment['PYTHONPATH'] = str(Path(__file__).parent)+os.pathsep+environment['PYTHONPATH']
+        code = r'''
+import json
+import jam_types.fuzzer
+from jam_types import ScaleBytes, spec
+from scalecodec.base import RuntimeConfiguration
+from test_codec import reference_encode as natural
+codec = RuntimeConfiguration()
+assert codec.create_scale_object('JamSpec',data=ScaleBytes(b'\x01')).decode() == 'fuzz'
+assert bytes(codec.create_scale_object('JamSpec').encode('fuzz').data) == b'\x01'
+try:
+    spec.set_spec('large')
+except ValueError:
+    pass
+else:
+    raise AssertionError('Obsolete profile name accepted')
+rows = []
+for profile, validators, epoch, tickets in [('tiny',6,12,3),('fuzz',255,60,4),('full',1023,600,16)]:
+    # Literal geometry checks complete current records without borrowing dimensions from the codec under test.
+    spec.set_spec(profile)
+    for name, count, item_size in [('EpochMarkValidatorsKeys',validators,64),('TicketsXt',tickets,785)]:
+        wire = natural(count)+bytes(item_size*count)
+        decoded = codec.create_scale_object(name,data=ScaleBytes(wire)).decode()
+        assert len(decoded) == count
+        assert bytes(codec.create_scale_object(name).encode(decoded).data) == wire
+        for malformed in [wire[:-1], wire+b'\0']:
+            # Complete-record decoding rejects truncation and trailers. Native admission owns count limits.
+            try:
+                codec.create_scale_object(name,data=ScaleBytes(malformed)).decode()
+            except Exception:
+                pass
+            else:
+                raise AssertionError('Malformed bounded vector accepted')
+    mark = bytes(33*epoch)
+    decoded = codec.create_scale_object('TicketsMark',data=ScaleBytes(mark)).decode()
+    assert len(decoded) == epoch and bytes(codec.create_scale_object('TicketsMark').encode(decoded).data) == mark
+    rows.append([profile,validators,epoch,tickets])
+print(json.dumps(rows))
+'''
+        result = subprocess.run([sys.executable, '-S', '-c', code], env=environment,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertEqual(json.loads(result.stdout), [['tiny',6,12,3],['fuzz',255,60,4],['full',1023,600,16]])
+
+    def test_upstream_runner_profile_boundary(self):
+        """Fuzz types do not imply Fuzz CLI support in the unchanged upstream minifuzz runner."""
+        from setup_jam_minifuzz import prepare
+        script, environment = prepare()
+        with tempfile.TemporaryDirectory() as folder:
+            rejected = subprocess.run([sys.executable, '-S', str(script), '--spec', 'fuzz',
+                                       '--trace-dir', folder], env=environment,
+                                      capture_output=True, text=True, timeout=30)
+        self.assertEqual(rejected.returncode, 2)
+        self.assertIn("invalid choice: 'fuzz'", rejected.stderr)
 
     def test_release_schema_isolation(self):
         """Each isolated process round-trips its release's records without changing historical assurances."""

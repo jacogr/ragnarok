@@ -1,7 +1,7 @@
 # Pinned upstream minifuzz interoperability
 
 Scope: execute the unchanged minifuzz script from conformance commit
-`dd4fae5957717eed3ff7113935597933b0b8d6ab` against actual `serve-fuzz`
+`5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a` against actual `serve-fuzz`
 with independently calculated whole-map traces under GP
 `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d`. GP, VRF, vectors, historical
 fixtures remain unchanged by this tooling layer. The selected minifuzz script is
@@ -59,26 +59,30 @@ exact exchanges across three host profiles, each with its own mismatch control.
 ## Schema releases
 
 Current replay pins jam-types-py at immutable commit
-`954e53b1d657d0430c3561279236871cdcd4f9ba`. The archive SHA-256 is
-`f4406619e3b749542e1df171ef6e647f20a401c70d2bbcb67d9b358d98053469`.
-The delta from the previous pin removes `anchor` from `AvailAssurance` and
-sets the package metadata to 0.8.1. Compact validator activity counters and
-supervised service metadata retain their current encodings.
+`8c89109cd1ae685508601816c3c6491cfd0f2611`. The archive SHA-256 is
+`18e82ffaf36b736f7907b878bc687e7dab9a0db7f4491314a728ddde5bf97664`.
+The December 3 delta from `954e53b1d657d0430c3561279236871cdcd4f9ba` changes
+exactly two source files. JamSpec wire value 1 is named `fuzz` instead of `large`;
+Fuzz geometry adds 255 validators, 60 epoch slots and four tickets per block.
+Package metadata remains 0.8.1. Parent-free assurances, compact validator activity
+and supervised service metadata retain their previous encodings.
 
-On 2026-11-30 the default branch and the restored `v0.8.1` Git tag both resolved
-to this commit, and the release endpoint returned `v0.8.1`. The morning watch
-had observed 404 responses for the tag and release. The immutable commit and
-archive digest identify the qualified source independently of publication state.
-[Upstream release](https://github.com/jam-conformance/jam-types-py/releases/tag/v0.8.1)
+The pristine minifuzz CLI still accepts only `tiny` and `full`. An actual CLI
+negative control requires `--spec fuzz` to fail; no source patch or profile alias
+pretends this is a Fuzz replay. Separate codec checks qualify Fuzz record geometry.
+Literal assurance sizes are 67 bytes Tiny, 77 Fuzz and 109 Full. Truncated prefixes,
+obsolete anchored records and trailing bytes are refused. Validator key vectors,
+ticket extrinsics and epoch ticket marks round-trip at each profile's geometry.
+Upstream BoundedVec publishes a maximum but does not enforce it in its inherited
+decoder. The native target tests enforce ticket counts 3, 4 and 16 and reject the
+next count. Python decoding supplies no production count-validation authority.
 
-The current launcher now relies on the pristine upstream assurance schema.
-It verifies the minifuzz script's source hash before execution. Literal 67-byte
-Tiny and 109-byte Full records, truncated prefixes and obsolete anchored or
-trailing records qualify the codec directly. Whole-map socket replay compares
-complete request and response bytes independently of decoded objects and
-retains the real mismatch controls.
+The current launcher verifies the pristine minifuzz script's source hash before
+execution. Whole-map socket replay compares complete request and response bytes
+independently of decoded objects and retains real mismatch controls. See the
+[December 3 qualification](jam-fuzzer-081-qualification.md) for the current pin.
 
-Qualification on 2026-11-30 passed eight independently prepared Tiny and Full
+Historical qualification of the previous pin on 2026-11-30 passed eight independently prepared Tiny and Full
 guest sessions, with 129 exact exchanges and 47 accepted imports across two host
 profiles. Each profile's deliberately corrupted reply triggered the real upstream
 mismatch diagnostic despite its zero process exit status. Fourteen codec,

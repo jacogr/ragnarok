@@ -27,7 +27,7 @@ def complete(report):
     cases = report.get('cases',{})
     if not CORPORA.tasks or not isinstance(cases,dict) or set(cases) != set(CORPORA.tasks) or not all(corpus_verified(row) for row in cases.values()):
         return False
-    if report.get('ancestry') != [dict(spec=spec, declared=count, refused=3, recovered=3)
+    if report.get('ancestry') != [dict(spec=spec, declared=count, refused=3, recovered=3, version_refusals=1)
                                  for spec,count in (('tiny',24),('fuzz',600),('full',14400))]:
         return False # Missing, partial or substituted profile evidence cannot qualify the wider schema.
     observed = report.get('socket',{})

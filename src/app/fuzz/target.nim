@@ -134,7 +134,8 @@ proc prepareFuzzTarget*(environment: FuzzEnvironment, parameters: Parameters,
       initialAncestry: true, forkStates: ElementLimit(8))
   if initFuzzBackend(backend).error != FuzzBackendError.None:
     return FuzzTargetResult(status: FuzzTargetError.InvalidPolicy)
-  let peer = FuzzPeer(protocol: 1, features: 3, jam: FuzzVersion(major: 0, minor: 8, patch: 0),
+  # Exact session negotiation must advertise the GP0.8.1 rules selected by the current target.
+  let peer = FuzzPeer(protocol: 1, features: 3, jam: FuzzVersion(major: 0, minor: 8, patch: 1),
       name: "Ragnarok")
   FuzzTargetResult(status: FuzzTargetError.None, config: FuzzTargetConfig(
     socket: FuzzSocketConfig(path: environment.socketPath, timeoutMs: 30000, peer: peer,
