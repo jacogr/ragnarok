@@ -1,6 +1,6 @@
 # Fuzzer depth-one sibling execution
 
-The pinned jam-conformance/jam-fuzzing dd4fae5957717eed3ff7113935597933b0b8d6ab
+The pinned jam-conformance/jam-fuzzing 5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a
 fuzz-proto/README.md Forking workflow sends valid/invalid mutations sharing one
 parent, then the original block, then extends that original. Mutants are never
 parents of subsequent blocks in the documented campaign. GP admission/execution

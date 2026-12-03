@@ -57,6 +57,23 @@ proc main() {.raises.} =
         FuzzBackendError.None
     assert backend.fuzzBackendHeader.error == FuzzBackendError.None
     assert backend.executeFuzz(fuzzGetState(seed, wire)).value.fuzzState.value.commitment.entries == 0
+    let maximumTickets = if preset == ChainPreset.Tiny: 3 elif preset ==
+        ChainPreset.Fuzz: 4 else: 16
+    for count in [maximumTickets, maximumTickets+1]:
+      # The upstream Python BoundedVec is structural only; the actual native profile must enforce ticket counts.
+      var head = newSeq[byte](seed.headerInfo.value.consumed)
+      assert seed.encodeOwnedHeader(head).error == HeaderError.None
+      var packet = @[3'u8]
+      for octet in head: packet.add(octet)
+      packet.add(byte(count))
+      for index in 0..<count*785: packet.add(0) # Each opaque attempt/proof record has its exact canonical width.
+      for index in 0..<6: packet.add(0) # Remaining extrinsic vectors are independently empty.
+      let decoded = decodeFuzzMessage(packet, wire)
+      if count == maximumTickets:
+        # Structural capture verifies extent and count, without claiming validity of these opaque zero proofs.
+        assert decoded.error == FuzzError.None
+      else:
+        assert decoded.error == FuzzError.BlockFailure # The profile ceiling refuses before execution or allocation-sized growth.
     if preset == ChainPreset.Tiny:
       # An owner decoded under wider caller policy cannot bypass the backend's trusted Tiny cap or publish a seed.
       var wider = wire

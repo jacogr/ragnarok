@@ -109,10 +109,11 @@ def prepare_effect_sessions():
 
 def exercise_ancestry(endpoint, spec):
     """Use independent framed bytes to admit each profile boundary and recover after malformed initial membership."""
-    from nimony_fuzz import connect, exchange
+    from nimony_fuzz import connect, exchange, refuse_previous_version
     from test_codec import reference_encode as natural
     from state_trace_wire_oracle import wire as state_wire
     maximum = {'tiny': 24, 'fuzz': 600, 'full': 14400}[spec]
+    refuse_previous_version(endpoint)
     # An absent-marker structural seed deliberately claims no signature or STF validity.
     header = bytes(96)+(maximum+1).to_bytes(4, 'little')+bytes(197)
     state = state_wire([])
@@ -132,7 +133,7 @@ def exercise_ancestry(endpoint, spec):
             assert peer.recv(1) == b''
         with connect(endpoint, features=3) as peer:
             assert exchange(peer, prefix+b'\0') == b'\x02'+state[:32]
-    return dict(spec=spec, declared=maximum, refused=3, recovered=3)
+    return dict(spec=spec, declared=maximum, refused=3, recovered=3, version_refusals=1)
 
 
 def exercise_sessions(endpoint, jobs, evidence):

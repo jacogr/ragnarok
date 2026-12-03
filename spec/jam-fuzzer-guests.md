@@ -1,7 +1,9 @@
 # Nonempty guests through the JAM fuzzer interface
 
-Authority remains GP `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d` and the
-refreshed jam-conformance/jam-fuzzing fuzz-v1 pin `dd4fae5957717eed3ff7113935597933b0b8d6ab`.
+Current target authority is GP0.8.1 at `b7044addaf48a09f235531f6188c5e7418bed410`,
+with jam-conformance/jam-fuzzing fuzz-v1 pinned at
+`5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a`. The original guest qualification
+under GP `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d` remains historical evidence.
 This increment executes the existing independently authored report/guest STF
 references through the actual fuzz backend. It introduces no generated campaign,
 upstream fixture change or relaxed GP predicate.

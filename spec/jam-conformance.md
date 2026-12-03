@@ -1,8 +1,8 @@
 # Pinned JAM conformance tooling
 
 The maintainer selected the latest main revision of
-[jam-conformance/jam-fuzzing](https://github.com/jam-conformance/jam-fuzzing) on 2026-12-01.
-dd4fae5957717eed3ff7113935597933b0b8d6ab. The recorded gitlink and
+[jam-conformance/jam-fuzzing](https://github.com/jam-conformance/jam-fuzzing) on 2026-12-03.
+5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a. The recorded gitlink and
 jam-conformance-pins.json bind that immutable revision, the fuzzer-v1 schema,
 protocol documentation, minifuzz self-test and CLI workflow/target management
 scripts. Selected upstream file SHA-256 identities are checked by Python discovery.
@@ -13,8 +13,12 @@ rather than the older w3f mirror.
 The selected workflow supports a prebuilt polkajam-fuzz through
 POLKAJAM_FUZZ_BIN; access to its source workspace is not a prerequisite.
 The live campaign engine is nevertheless a separate artifact and is not included
-in this source pin. The pin adds fixed GP0.8.0 forks/no-forks examples alongside GP0.7.0/0.7.2
-historical sessions. The refreshed schema and documentation admit ancestry up to the
+in this source pin. The pin includes fixed GP0.8.1 and GP0.8.0 forks/no-forks examples alongside
+GP0.7.0/0.7.2 historical sessions. The December 3 refresh adds 816 binary/JSON
+files containing 408 GP0.8.1 messages. Its consumed fuzz-proto subtree is identical
+to example-introduction commit `15f206d7e79b3db5f70eea6512766bf7aed665fb`.
+Later changes concern archive tooling and third-party target/report maintenance;
+they establish no new protocol semantics. The refreshed schema and documentation admit ancestry up to the
 selected profile limit of 24 Tiny, 600 Fuzz or 14,400 Full records. Minifuzz remains
 byte-identical. The workflow refresh uses the current seed/trace CLI flags and
 canonical repository name. Selected CLI files have refreshed hashes. The obsolete upstream `.gitmodules`,
@@ -27,7 +31,7 @@ the separately pinned live-driver dependencies.
 
 Current-profile generated replays launch the pristine minifuzz script through
 `tests/jam_minifuzz_current.py` with separately pinned `jam-types-py` 0.8.1.
-The pinned codec at `954e53b1d657d0430c3561279236871cdcd4f9ba` supplies parent-free
+The pinned codec at `8c89109cd1ae685508601816c3c6491cfd0f2611` supplies parent-free
 C.2 assurances directly. The launcher verifies the upstream script's hash before
 execution. Tiny and Full records use the actual profile geometry. Dependency sources,
 pins and the upstream script retain their exact bytes. Requests and replies are
@@ -56,3 +60,6 @@ This increment establishes the reproducible input for the planned JAM campaign
 target/CI integration. It does not add a campaign pass or a placeholder Fuzz job.
 This tooling layer changes no Gray Paper, VRF or historical fixture semantics.
 Protocol vector qualification is recorded separately; see [its qualification](vector-gp539-upgrade.md).
+
+The coordinated December 3 source and codec qualification, including a bounded
+external report assessment, is recorded in [GP0.8.1 qualification](jam-fuzzer-081-qualification.md).

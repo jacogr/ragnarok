@@ -1,8 +1,10 @@
 # Initial fuzzer ancestry and lookup-root evidence
 
-Authority is the unchanged GP 1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d
-reporting_assurance.tex lookup-anchor predicate and the pinned jam-conformance/jam-fuzzing
-dd4fae5957717eed3ff7113935597933b0b8d6ab fuzz-v1 Initialize ancestry schema.
+Current target authority is GP0.8.1 at `b7044addaf48a09f235531f6188c5e7418bed410`.
+The original lookup-anchor qualification against reporting_assurance.tex at
+GP `1fa8cbc7e7ec3e60d09f8e704911a89c6837ce1d` remains historical evidence.
+The Initialize ancestry schema is pinned separately at jam-conformance/jam-fuzzing
+`5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a`.
 Initial records contain only E4 slots and 32-byte header hashes, at most 24 Tiny, 600 Fuzz or 14,400 Full records.
 The maintainer explicitly directed preserving GP checks and reporting missing
 root evidence locally rather than adding a fuzz-only exception.

@@ -41,14 +41,24 @@ def connect(path, features=0):
     peer.settimeout(10)
     try:
         peer.connect(str(path))
-        response = exchange(peer, bytes([0, 1])+features.to_bytes(4, 'little')+bytes([0, 8, 0])+bytes(3)+b'\x04test')
+        response = exchange(peer, bytes([0, 1])+features.to_bytes(4, 'little')+bytes([0, 8, 1])+bytes(3)+b'\x04test')
         assert response[0:2] == bytes([0, 1]) and response[2:6] == (3).to_bytes(4, 'little')
-        assert response[6:9] == bytes([0, 8, 0])
+        assert response[6:9] == bytes([0, 8, 1])
         return peer
     except BaseException:
         # Failed handshakes never leak a test-owned descriptor.
         peer.close()
         raise
+
+
+def refuse_previous_version(path):
+    """An obsolete GP handshake closes only its session before a current-profile client reconnects."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+        peer.settimeout(10)
+        peer.connect(str(path))
+        payload = bytes([0, 1])+(3).to_bytes(4, 'little')+bytes([0, 8, 0])+bytes(3)+b'\x04test'
+        peer.sendall(struct.pack('<I', len(payload))+payload)
+        assert peer.recv(1) == b''
 
 
 def reporting_evidence(seed):

@@ -1,7 +1,7 @@
 {
   "environment": "RAGNAROK_JAM_FUZZER_WIRE",
   "files": {
-    "jam-fuzzer-wire.json": "cb8bbd6150ceccee19a4dd764d3adf06467381f41a7912320129a66278678fbc"
+    "jam-fuzzer-wire.json": "bbfc7a8e25042eefe849469aa8471b787c6b2d1067aee6d844d2d4314bdc05e9"
   },
   "target": "jam-fuzzer-wire.json"
 }

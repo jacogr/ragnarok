@@ -1,7 +1,7 @@
 # JAM fuzzer-v1 session boundary
 
 Authority is the pinned jam-conformance/jam-fuzzing revision
-dd4fae5957717eed3ff7113935597933b0b8d6ab, fuzz-proto/README.md connection,
+5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a, fuzz-proto/README.md connection,
 message response, error and session-lifetime rules, and fuzz-v1.asn feature bits.
 The existing current Gray Paper pin and Tiny structural profile remain unchanged.
 
@@ -14,6 +14,9 @@ continuation after a consensus import rejection.
 
 A fresh session requires PeerInfo first. Protocol version 1 and the exact
 configured JAM major/minor/patch must agree; application identity is informational.
+The production target now advertises GP0.8.1, matching its selected Gray Paper.
+A GP0.8.0 peer closes only its session. Actual socket controls require subsequent
+GP0.8.1 sessions to succeed for Tiny, Fuzz and Full.
 Supported ancestry/fork bits are intersected with the peer declaration. Unknown
 remote bits grant no features. A target may advertise only features it actually
 implements; the constructor rejects unknown local bits. The handshake reply

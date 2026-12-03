@@ -1,7 +1,7 @@
 # Native JAM fuzzer-v1 wire boundary
 
 Authority is the pinned jam-conformance/jam-fuzzing commit
-dd4fae5957717eed3ff7113935597933b0b8d6ab, specifically
+5cdb33266b388bbcdb8f0b2ae880fd4ce5d3411a, specifically
 fuzz-proto/fuzz-v1.asn and fuzz-proto/README.md. The Gray Paper remains the JAM
 protocol authority; the tooling pin does not establish exact GP compatibility.
 
@@ -34,16 +34,24 @@ prefix extents and source/output-limit refusals never grant a successful frame.
 A socket server, session transitions and authenticated block import are later
 layers; this module opens no listeners and installs no chain state.
 
-The source-owned corpus uses all1276 exact binary/JSON messages from the pinned
+The source-owned corpus uses all 1,684 exact binary/JSON messages from the pinned
 known examples, retaining every source SHA-256 and per-version outcomes. Independent
-current-Tiny references select959 structural successes and317 typed refusals.
-The retained GP0.7.0/0.7.2 outcomes are unchanged (581 successes,297 refusals).
-The398 new GP0.8.0 messages add378 successes and20 refusals: both Initialize
-headers declare sentinel author65535, outside the current Tiny author domain;
-18 ImportBlock inputs fail current structural checks (validator/credential/count,
-header-author or canonical-order checks). Their bytes are preserved and limits
-are not widened to admit them. These sessions therefore cannot be claimed as
-successful replay against our target.
+current-Tiny references select 1,049 structural successes and 635 typed refusals.
+
+| Source version | Messages | Accepted | Refused |
+| --- | ---: | ---: | ---: |
+| 0.7.0 | 470 | 240 | 230 |
+| 0.7.2 | 408 | 214 | 194 |
+| 0.8.0 | 398 | 215 | 183 |
+| 0.8.1 | 408 | 380 | 28 |
+
+The December 3 extension preserves every historical payload hash and expected
+verdict. Across the complete corpus there are nine HeaderFailure and 626
+BlockFailure outcomes. Both new GP0.8.1 Initialize headers declare sentinel
+author 65535, outside the current Tiny author domain; 26 ImportBlock inputs fail
+current structural checks. Their bytes are preserved and limits are not widened
+to admit them. These sessions therefore cannot be claimed as successful whole
+session STF replay against our target.
 
 The accepted State witness also compares the entire independent canonical checkpoint
 and recomputed root. All seven discriminants have upstream witnesses. The deliberately

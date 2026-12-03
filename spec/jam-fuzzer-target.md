@@ -71,14 +71,14 @@ restores original handlers and closes the owned listener before returning.
 A forced kill cannot perform normal application cleanup.
 
 The public minifuzz replay tool requires no polkajam-fuzz engine. Its pinned
-examples remain GP0.7.0/0.7.2 and its process status does not reliably signal a
+examples include GP0.7.0 through GP0.8.1 and its process status does not reliably signal a
 comparison failure; historical sessions must not be treated as GP0.8 campaign
 passes. Current-profile live generated campaign validation still requires a
 compatible engine and matching complete profile. No campaign Fuzz matrix job is
 claimed by this interface increment.
 
 Current parent-free assurance replay uses the pristine jam-types-py schema at
-`954e53b1d657d0430c3561279236871cdcd4f9ba`, with C.2 bitfield, E2 validator
+`8c89109cd1ae685508601816c3c6491cfd0f2611`, with C.2 bitfield, E2 validator
 index and Ed25519 signature fields. The source-checking launcher
 `tests/jam_minifuzz_current.py` executes the pristine upstream minifuzz script
 with its normal decode and comparison work.
