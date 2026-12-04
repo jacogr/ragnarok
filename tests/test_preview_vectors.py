@@ -1,8 +1,9 @@
 # Copyright (c) 2026 Ragnarök contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Qualify source-bound preview inputs and the restored service metadata schema."""
+"""Qualify selected merged-master inputs and the restored service metadata schema."""
 import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -14,6 +15,15 @@ from availability_transition_fixtures import prepare as assurances
 
 class PreviewVectors(unittest.TestCase):
     """Preserve exact source bytes and validate the complete selected native input transports."""
+
+    def test_merged_source_tree(self):
+        """The merged master commit preserves the complete previously qualified preview tree."""
+        source = pins()
+        expected = 'e549fd6289cd1dc8c84ce1496b1a494ba72fdbb8'
+        self.assertEqual(source['git_tree'], expected)
+        tree = subprocess.check_output(['git', '-C', str(ROOT/source['path']),
+                                        'rev-parse', source['commit']+'^{tree}'], text=True).strip()
+        self.assertEqual(tree, expected) # Frozen prior tree identity covers paths outside the selected scope.
 
     def test_selected_source_hashes(self):
         """Verify every selected preview Git blob independently of its sparse checkout."""
@@ -27,7 +37,7 @@ class PreviewVectors(unittest.TestCase):
                 _, evidence = prepare(Path(folder))
                 self.assertEqual(evidence['cases'], expected)
                 self.assertEqual(evidence['vector_commit'],
-                                 'af667627ba4bb26baf214d1ac049ba4d202ba2c8')
+                                 '3044cc34256adc5fad4699935d04c24a41e7e5cd')
 
     def test_boundary_service_statistics(self):
         """The published maximum count retains two distinct per-service contributions."""

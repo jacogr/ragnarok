@@ -109,7 +109,7 @@ def prefetch_blobs(path, revision, names):
 
 
 def initialize_vector_preview(path):
-    """Retain the separately qualified preview without changing the supervisor-era checkout."""
+    """Retain the separately qualified vector source without changing the supervisor-era checkout."""
     preview = json.loads((ROOT/'spec/pins.json').read_text()).get('vectors_preview')
     if preview is None:
         return  # Older source pins have no explicitly selected preview.

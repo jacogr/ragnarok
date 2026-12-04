@@ -1,5 +1,9 @@
 # GP539 vector qualification
 
+The selected `vectors_preview` source now follows immutable merged master. See
+[the December 4 identity refresh](#merged-master-identity-on-december-4). The earlier
+sections retain their historical pins and qualification limits.
+
 ## Scope and authority
 
 The maintainer authorized this vector upgrade on 2026-10-30. Gray Paper
@@ -110,3 +114,24 @@ Python reference/provenance checks and the native `state_accounts`,
 flat occupied memory across 1,000 ARC cycles. Inventory and checked-in fixture
 provenance checks also passed. Five Python checks initially required access to
 missing historical Git blobs and passed when retried with that access.
+
+
+## Merged master identity on December 4
+
+The maintainer authorized following upstream master after the former `gp-next`
+content merged. On December 4 the upstream branch query returned master at
+`3044cc34256adc5fad4699935d04c24a41e7e5cd` and no `gp-next` branch. The separate
+`vectors_preview` pin now selects that immutable master commit. Its complete Git
+root tree is `e549fd6289cd1dc8c84ce1496b1a494ba72fdbb8`, identical to the previously
+qualified `af667627ba4bb26baf214d1ac049ba4d202ba2c8`. The full local Git diff is empty,
+including every path outside the selected 228-source consumer scope.
+[Immutable source](https://github.com/jam-conformance/jam-test-vectors/tree/3044cc34256adc5fad4699935d04c24a41e7e5cd)
+
+This records a merged master snapshot, not a published vector release. The
+`vectors_preview` key and `junior-services-preview` profile remain compatibility
+identifiers for the same partial qualification. All 228 blob hashes, six qualified
+consumers and their coverage limits are unchanged. Historical vector gitlink
+`a49f241a791f559d1502dc1b0b5328372995e375`, its branch-era provenance and the current
+released GP0.8.1 authority `b7044addaf48a09f235531f6188c5e7418bed410` are preserved.
+No decoder, runtime predicate, gas profile, complete posterior execution claim or
+upstream guest-gas qualification changes with this source identity refresh.

@@ -477,7 +477,9 @@
   "vectors_preview": {
     "repository": "https://github.com/jam-conformance/jam-test-vectors",
     "path": "vendor/jamtestvectors",
-    "commit": "af667627ba4bb26baf214d1ac049ba4d202ba2c8",
+    "commit": "3044cc34256adc5fad4699935d04c24a41e7e5cd",
+    "source_branch": "master",
+    "git_tree": "e549fd6289cd1dc8c84ce1496b1a494ba72fdbb8",
     "release_status": "unreleased",
     "profile": "junior-services-preview",
     "git_blobs": {
