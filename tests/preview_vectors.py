@@ -1,7 +1,10 @@
 # Copyright (c) 2026 Ragnarök contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Read selected unreleased preview blobs separately from supervisor-era vector evidence."""
+"""Read selected merged-master blobs separately from supervisor-era vector evidence.
+
+The vectors_preview key names a partial qualification profile, not an upstream branch or release.
+"""
 import hashlib
 import json
 import subprocess
@@ -40,7 +43,7 @@ def accumulation_cases(profile):
 
 
 def pins():
-    """Return the explicit preview identity; the vendor checkout remains the historical profile."""
+    """Return the explicit selected identity; the vendor checkout remains the historical profile."""
     return json.loads((ROOT/'spec/pins.json').read_bytes())['vectors_preview']
 
 
