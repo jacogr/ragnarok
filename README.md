@@ -1,3 +1,5 @@
+Archived. Superceded by [Ragnaröx](https://github.com/jacogr/ragnarox)
+
 # JAM Ragnarök
 
 An independent [Join-Accumulate Machine (JAM)](https://graypaper.com/) client in **Nim**,
